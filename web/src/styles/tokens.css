@@ -1,0 +1,55 @@
+:root {
+  --font-display: 'Playfair Display', 'Baloo Tamma 2', 'Noto Sans Kannada', Georgia, serif;
+  --font-kannada: 'Baloo Tamma 2', 'Noto Sans Kannada', system-ui, sans-serif;
+  --font-body: 'Plus Jakarta Sans', 'Noto Sans Kannada', system-ui, -apple-system, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* 1990s Nostalgic Kodachrome Brass & Deep Vintage Teak Palette */
+  --surface-header: rgba(20, 17, 13, 0.72);
+  --surface-header-border: rgba(244, 198, 108, 0.52);
+  --surface-header-inner: rgba(244, 198, 108, 0.18);
+  --surface-card: rgba(20, 17, 13, 0.74);
+  --surface-card-strong: rgba(16, 14, 10, 0.9);
+  --surface-card-border: rgba(244, 198, 108, 0.34);
+
+  --accent-emerald: #266b46;
+  --accent-emerald-bright: #5ce1a0;
+  --accent-gold: #f0b84b;
+  --accent-amber-glow: rgba(255, 194, 82, 0.42);
+  --accent-terracotta: #d97746;
+
+  --text-primary: #fbf4e4;
+  --text-secondary: rgba(245, 232, 206, 0.86);
+  --text-muted: rgba(224, 205, 172, 0.68);
+
+  --radius-rect: 5px;
+  --radius-sm: 3px;
+  --radius-pill: 999px;
+  --header-height: 62px;
+  --header-offset-top: 18px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: #17130e;
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
