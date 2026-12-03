@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, RotateCcw, UserPlus } from 'lucide-react';
-import { CommunityCrate } from '../components/pool/CommunityCrate';
+import {
+  CRATE_CAPACITY,
+  CommunityCrate,
+  computeCrateItemCount,
+} from '../components/pool/CommunityCrate';
 import { CommunityPot } from '../components/pool/CommunityPot';
 import { PoolActivity } from '../components/pool/PoolActivity';
 import { PoolHeader } from '../components/pool/PoolHeader';
@@ -49,14 +53,25 @@ export function PoolPage({ onBack }: PoolPageProps) {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
     return window.matchMedia('(min-width: 880px)').matches;
   });
+  const [isMobile, setIsMobile] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+    return window.matchMedia('(max-width: 767px)').matches;
+  });
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const mq = window.matchMedia('(min-width: 880px)');
-    const onChange = (e: MediaQueryListEvent) => setIsBigScreen(e.matches);
-    setIsBigScreen(mq.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
+    const mqDesktop = window.matchMedia('(min-width: 880px)');
+    const mqMobile = window.matchMedia('(max-width: 767px)');
+    const onDesktopChange = (e: MediaQueryListEvent) => setIsBigScreen(e.matches);
+    const onMobileChange = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    setIsBigScreen(mqDesktop.matches);
+    setIsMobile(mqMobile.matches);
+    mqDesktop.addEventListener('change', onDesktopChange);
+    mqMobile.addEventListener('change', onMobileChange);
+    return () => {
+      mqDesktop.removeEventListener('change', onDesktopChange);
+      mqMobile.removeEventListener('change', onMobileChange);
+    };
   }, []);
 
   useEffect(() => {
@@ -225,6 +240,10 @@ export function PoolPage({ onBack }: PoolPageProps) {
     poolContract.next_tier_qty !== null
       ? Math.max(0, poolContract.next_tier_qty - totalQty)
       : 0;
+  const savings = Math.max(0, product.shop_price - poolContract.current_unit_price);
+  const savingsPct =
+    product.shop_price > 0 ? Math.round((savings / product.shop_price) * 100) : 0;
+  const crateItemCount = computeCrateItemCount(totalQty, product.target_qty);
 
   return (
     <div className="pool-page-shell">
@@ -251,7 +270,149 @@ export function PoolPage({ onBack }: PoolPageProps) {
           ))}
         </nav>
 
-        <div className="pool-layout-grid">
+        {isMobile ? (
+          <div className="m-pool-stack">
+            {/* 3. Centered 3D Crate Hero Stage (Main Showcase — Above the Fold) */}
+            <section className="m-pool-crate-hero" aria-label="Community Crate Showcase">
+              <div className="m-pool-stage-pill top-left">
+                <strong>{households}</strong> {t.familiesJoinedLabel.toLowerCase()}
+              </div>
+
+              <CommunityCrate
+                material={product.material}
+                currentQty={totalQty}
+                targetQty={product.target_qty}
+                pourTrigger={pourTrigger}
+                hideCaption
+                mobileStage
+                ariaLabel={`${product.name[lang]} crate ${fillPct}% full (${totalQty} of ${product.target_qty} ${unit})`}
+              />
+
+              <div className="m-pool-stage-pill bottom-right">
+                {crateItemCount} / {CRATE_CAPACITY} crate units
+              </div>
+            </section>
+
+            {/* 4. Hero Product & Live Progress Card */}
+            <section className="m-pool-hero-card" aria-label={product.name[lang]}>
+              <div className="m-pool-hero-head">
+                <h1 className="m-pool-hero-title">{product.name[lang]}</h1>
+                <span className="m-pool-hero-unit">1 {unit}</span>
+              </div>
+
+              <div className="m-pool-price-row">
+                <strong className="m-pool-price-current">
+                  ₹{poolContract.current_unit_price}
+                  <span>/{unit}</span>
+                </strong>
+                <s className="m-pool-price-strike">
+                  ₹{product.shop_price}/{unit}
+                </s>
+                {savings > 0 && (
+                  <span className="m-pool-savings-pill">
+                    Save ₹{savings}/{unit} · {savingsPct}% {t.offLabel}
+                  </span>
+                )}
+              </div>
+
+              <div className="m-pool-progress-wrap">
+                <div
+                  className="pool-progress-bar"
+                  role="progressbar"
+                  aria-valuenow={fillPct}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                >
+                  <div className="pool-progress-fill" style={{ width: `${fillPct}%` }} />
+                </div>
+
+                <div className="m-pool-progress-meta">
+                  <span className="m-pool-progress-qty">
+                    <strong>
+                      {totalQty} {unit}
+                    </strong>{' '}
+                    / {product.target_qty} {unit} {t.targetLabel.toLowerCase()}
+                  </span>
+                  <span className="m-pool-progress-next">
+                    {poolContract.next_tier_qty !== null && poolContract.next_tier_price !== null
+                      ? lang === 'kn'
+                        ? `₹${poolContract.next_tier_price}/${unit} ಗಾಗಿ ${remainingToNext} ${unit} ಬಾಕಿ`
+                        : `${remainingToNext} ${unit} left to unlock ₹${poolContract.next_tier_price}/${unit}`
+                      : t.maxTierReached}
+                  </span>
+                </div>
+              </div>
+            </section>
+
+            {/* 5. Interactive Simulator Bar (Touch-Friendly) */}
+            <section className="m-pool-sim-bar" aria-label={t.testPotLabel}>
+              <button
+                type="button"
+                className="pool-sim-btn add-user m-sim-pill"
+                onClick={handleAddUser}
+              >
+                <UserPlus size={14} />
+                <span>{t.addUser}</span>
+              </button>
+              <button
+                type="button"
+                className="pool-sim-btn m-sim-pill"
+                onClick={() => addQuantity(1)}
+              >
+                {t.add1} {unit}
+              </button>
+              <button
+                type="button"
+                className="pool-sim-btn m-sim-pill"
+                onClick={() => addQuantity(5)}
+              >
+                {t.add5} {unit}
+              </button>
+              <button
+                type="button"
+                className="pool-sim-btn m-sim-pill"
+                onClick={() => addQuantity(10)}
+              >
+                {t.add10} {unit}
+              </button>
+              <button
+                type="button"
+                className="pool-sim-btn reset m-sim-pill"
+                onClick={handleReset}
+                aria-label={t.reset}
+              >
+                <RotateCcw size={14} />
+                <span>{t.reset}</span>
+              </button>
+            </section>
+
+            {joinedPool && (
+              <div className="pool-join-confirm" role="status">
+                <strong>{t.joinConfirmTitle}</strong>
+                <span>{t.joinConfirmBody}</span>
+              </div>
+            )}
+
+            {/* 6. Stacked Secondary Cards */}
+            <PoolPriceProgress
+              lang={lang}
+              tiers={product.tiers}
+              totalQty={totalQty}
+              unitLabel={unit}
+              currentUnitPrice={poolContract.current_unit_price}
+              nextTierQty={poolContract.next_tier_qty}
+              nextTierPrice={poolContract.next_tier_price}
+            />
+
+            <PoolActivity
+              lang={lang}
+              activities={activities}
+              liveFeedEnabled={liveFeedEnabled}
+              onToggleLiveFeed={() => setLiveFeedEnabled((v) => !v)}
+            />
+          </div>
+        ) : (
+          <div className="pool-layout-grid">
           {/* Product & Price Summary */}
           <div className="pool-area-product">
             <PoolProductInfo
@@ -423,7 +584,29 @@ export function PoolPage({ onBack }: PoolPageProps) {
             />
           </div>
         </div>
+        )}
       </main>
+
+      {/* 7. Fixed Sticky Bottom Action Bar (Mobile Only < 768px) */}
+      {isMobile && (
+        <div className="m-pool-sticky-bar" role="region" aria-label={t.joinPoolCta}>
+          <div className="m-pool-sticky-price">
+            <strong>
+              ₹{poolContract.current_unit_price}
+              <span>/{unit}</span>
+            </strong>
+            <span className="m-pool-sticky-label">{t.communityPriceLabel}</span>
+          </div>
+          <button
+            type="button"
+            className={`m-pool-sticky-btn ${joinedPool ? 'joined' : ''}`}
+            onClick={handleJoinPool}
+          >
+            {joinedPool && <Check size={18} />}
+            <span>{joinedPool ? t.joinedPoolCta : t.joinPoolCta}</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

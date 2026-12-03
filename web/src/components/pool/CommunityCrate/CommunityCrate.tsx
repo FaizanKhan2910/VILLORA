@@ -13,16 +13,20 @@ export interface CommunityCrateProps {
   pourTrigger: number;
   /** Optional accessible label */
   ariaLabel?: string;
+  /** Hide bottom caption when stage overlays its own badge */
+  hideCaption?: boolean;
+  /** Use mobile hero stage sizing */
+  mobileStage?: boolean;
 }
 
-function computeCrateItemCount(currentQty: number, targetQty: number): number {
+export function computeCrateItemCount(currentQty: number, targetQty: number): number {
   if (currentQty <= 0) return 0;
   const ratio = targetQty > 0 ? currentQty / targetQty : 0;
   return Math.max(1, Math.min(CRATE_CAPACITY, Math.round(ratio * CRATE_CAPACITY)));
 }
 
 /**
- * 3D Physics-driven Community Crate for big screens (>= 880px).
+ * 3D Physics-driven Community Crate for big screens (>= 880px) and mobile (< 768px).
  * Supports all 5 pool products: Milk pouches, Cooking Oil bottles,
  * Shampoo bottles, Rice sacks, and Wheat sacks.
  * Falls back gracefully to CommunityPot if WebGL is unavailable.
@@ -33,6 +37,8 @@ export function CommunityCrate({
   targetQty,
   pourTrigger,
   ariaLabel,
+  hideCaption = false,
+  mobileStage = false,
 }: CommunityCrateProps) {
   const viewRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<CrateSceneController | null>(null);
@@ -43,6 +49,9 @@ export function CommunityCrate({
 
   const initialMaterialRef = useRef(material);
   const initialCountRef = useRef(itemCount);
+  const prevMaterialRef = useRef(material);
+  const prevPourTriggerRef = useRef(pourTrigger);
+  const prevItemCountRef = useRef(itemCount);
   initialMaterialRef.current = material;
   initialCountRef.current = itemCount;
 
@@ -77,12 +86,30 @@ export function CommunityCrate({
   }, [webglFailed]);
 
   useEffect(() => {
-    controllerRef.current?.setMaterial(material);
-  }, [material]);
+    const ctrl = controllerRef.current;
+    if (!ctrl) return;
 
-  useEffect(() => {
-    controllerRef.current?.setTargetCount(itemCount);
-  }, [itemCount, pourTrigger]);
+    if (prevMaterialRef.current !== material) {
+      prevMaterialRef.current = material;
+      prevPourTriggerRef.current = pourTrigger;
+      prevItemCountRef.current = itemCount;
+      ctrl.setMaterial(material);
+      ctrl.setTargetCount(itemCount);
+      return;
+    }
+
+    if (pourTrigger > prevPourTriggerRef.current) {
+      prevPourTriggerRef.current = pourTrigger;
+      prevItemCountRef.current = itemCount;
+      ctrl.triggerDrop(itemCount);
+      return;
+    }
+
+    if (itemCount !== prevItemCountRef.current) {
+      prevItemCountRef.current = itemCount;
+      ctrl.setTargetCount(itemCount);
+    }
+  }, [material, itemCount, pourTrigger]);
 
   if (webglFailed) {
     return (
@@ -100,13 +127,15 @@ export function CommunityCrate({
     <div className="community-crate-stage">
       <div
         ref={viewRef}
-        className="community-crate-view"
+        className={`community-crate-view ${mobileStage ? 'is-mobile-stage' : ''}`}
         role="img"
         aria-label={ariaLabel ?? `Community crate ${fillPct}% full (${itemCount} of ${CRATE_CAPACITY} items)`}
       />
-      <p className="community-crate-caption" aria-hidden="true">
-        {itemCount} / {CRATE_CAPACITY} crate units
-      </p>
+      {!hideCaption && (
+        <p className="community-crate-caption" aria-hidden="true">
+          {itemCount} / {CRATE_CAPACITY} crate units
+        </p>
+      )}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import type { MaterialType } from '../../../types/pool';
 import { createCrateItemPool, type CrateItemAsset } from './crateItems';
 
 export const CRATE_CAPACITY = 12;
+const MAX_STACK_ITEMS = 32;
 
 const L = 5.2;
 const W = 3.6;
@@ -30,6 +31,7 @@ interface LeavingItem {
 export interface CrateSceneController {
   setMaterial: (material: MaterialType) => void;
   setTargetCount: (count: number) => void;
+  triggerDrop: (targetCount: number) => void;
   resize: () => void;
   dispose: () => void;
 }
@@ -85,8 +87,21 @@ export function mountCrateScene(
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(32, 1.25, 0.5, 60);
-  const camDir = new THREE.Vector3(0.5, 0.9, 0.75).normalize();
+  const baseDir = new THREE.Vector3(0.5, 0.9, 0.75).normalize();
+  const baseAzimuth = Math.atan2(baseDir.x, baseDir.z);
+  const baseHoriz = Math.hypot(baseDir.x, baseDir.z);
+  const baseY = baseDir.y;
+  let azimuth = baseAzimuth;
+  let azimuthVel = 0;
+  let camDist = 14.5;
+  const camDir = baseDir.clone();
   const look = new THREE.Vector3(0, 1, 0);
+
+  function updateCameraTransform() {
+    camDir.set(Math.sin(azimuth) * baseHoriz, baseY, Math.cos(azimuth) * baseHoriz).normalize();
+    camera.position.copy(camDir).multiplyScalar(camDist).add(look);
+    camera.lookAt(look);
+  }
 
   // Soft studio environment for plastic reflections
   const pm = new THREE.PMREMGenerator(renderer);
@@ -350,8 +365,9 @@ export function mountCrateScene(
     }
   }
 
-  function spawnOne() {
-    if (disposed || items.length >= CRATE_CAPACITY) return;
+  function spawnOne(allowOverflow = false) {
+    const cap = allowOverflow ? MAX_STACK_ITEMS : CRATE_CAPACITY;
+    if (disposed || items.length >= cap) return;
     const asset = itemPool.spawnItem(currentMaterial, physMat, nextVariant());
     scene.add(asset.mesh);
 
@@ -487,6 +503,22 @@ export function mountCrateScene(
     }
   }
 
+  function triggerDrop(targetCount: number) {
+    if (disposed) return;
+    const clampedTarget = Math.max(1, Math.min(CRATE_CAPACITY, targetCount));
+    const currentTotal = items.length + pending;
+
+    if (clampedTarget > currentTotal) {
+      setTargetCount(clampedTarget);
+      return;
+    }
+
+    // Always drop a new item into the crate without removing any existing items.
+    if (currentTotal < MAX_STACK_ITEMS) {
+      spawnOne(true);
+    }
+  }
+
   function tick(t: number) {
     if (disposed) return;
     const dt = Math.min((t - last) / 1000 || 0.016, 0.033);
@@ -537,11 +569,18 @@ export function mountCrateScene(
       }
     }
 
+    if (Math.abs(azimuthVel) > 0.0004) {
+      azimuth += azimuthVel;
+      azimuthVel *= Math.pow(0.06, dt);
+      updateCameraTransform();
+      busy = true;
+    }
+
     if (busy || dirty) {
       renderer.render(scene, camera);
       dirty = false;
     }
-    raf = busy || dirty ? window.requestAnimationFrame(tick) : 0;
+    raf = busy || dirty || Math.abs(azimuthVel) > 0.0004 ? window.requestAnimationFrame(tick) : 0;
   }
 
   function run() {
@@ -551,16 +590,53 @@ export function mountCrateScene(
     }
   }
 
+  // Smooth horizontal pointer/touch drag rotation without blocking vertical scroll
+  let dragging = false;
+  let lastPointerX = 0;
+  const domEl = renderer.domElement;
+  domEl.style.touchAction = 'pan-y';
+  domEl.style.cursor = 'grab';
+
+  const onPointerDown = (e: PointerEvent) => {
+    dragging = true;
+    lastPointerX = e.clientX;
+    azimuthVel = 0;
+    domEl.style.cursor = 'grabbing';
+  };
+  const onPointerMove = (e: PointerEvent) => {
+    if (!dragging) return;
+    const dx = e.clientX - lastPointerX;
+    lastPointerX = e.clientX;
+    const delta = -dx * 0.009;
+    azimuth += delta;
+    azimuthVel = delta * 0.65;
+    updateCameraTransform();
+    dirty = true;
+    run();
+  };
+  const onPointerUp = () => {
+    if (!dragging) return;
+    dragging = false;
+    domEl.style.cursor = 'grab';
+    if (Math.abs(azimuthVel) > 0.0004) run();
+  };
+
+  domEl.addEventListener('pointerdown', onPointerDown);
+  window.addEventListener('pointermove', onPointerMove);
+  window.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('pointercancel', onPointerUp);
+
   function resize() {
     if (disposed) return;
     const w = container.clientWidth || 320;
-    const h = Math.max(260, Math.min(340, w * 0.78));
+    const h = container.clientHeight > 0 ? Math.max(240, Math.min(380, container.clientHeight)) : Math.max(260, Math.min(340, w * 0.78));
     renderer.setSize(w, h, false);
-    container.style.height = `${h}px`;
+    if (!container.classList.contains('is-mobile-stage')) {
+      container.style.height = `${h}px`;
+    }
     camera.aspect = w / h;
-    const d = 14.5 * Math.max(1, 1.2 / camera.aspect);
-    camera.position.copy(camDir).multiplyScalar(d).add(look);
-    camera.lookAt(look);
+    camDist = 14.5 * Math.max(1, 1.2 / camera.aspect);
+    updateCameraTransform();
     camera.updateProjectionMatrix();
     dirty = true;
     run();
@@ -572,9 +648,14 @@ export function mountCrateScene(
   return {
     setMaterial,
     setTargetCount,
+    triggerDrop,
     resize,
     dispose: () => {
       disposed = true;
+      domEl.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
       clearTimers();
       if (raf) window.cancelAnimationFrame(raf);
       for (const p of items) {
