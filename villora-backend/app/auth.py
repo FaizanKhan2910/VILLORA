@@ -32,9 +32,36 @@ DEMO_SUPPLIER_USERS: dict[str, dict[str, Any]] = {
 }
 
 
+MIN_AUTH_SECRET_LENGTH = 32
+_INSECURE_AUTH_SECRETS = {
+    "villora-halli-santhe-dev-secret-change-in-prod",
+    "secret",
+    "changeme",
+    "change-me",
+    "dev-secret",
+    "test-secret",
+    "default",
+}
+
+
+def validate_auth_secret() -> bytes:
+    """Validate that AUTH_SECRET is set and meets minimum security requirements."""
+    raw = os.environ.get("AUTH_SECRET", "").strip()
+    if not raw:
+        raise RuntimeError(
+            "AUTH_SECRET environment variable is required and cannot be empty. "
+            "Set a cryptographically random secret of at least 32 characters."
+        )
+    if len(raw) < MIN_AUTH_SECRET_LENGTH or raw.lower() in _INSECURE_AUTH_SECRETS or "change-in-prod" in raw.lower():
+        raise RuntimeError(
+            f"AUTH_SECRET is insecure: must be at least {MIN_AUTH_SECRET_LENGTH} characters "
+            "and must not be a default or placeholder value."
+        )
+    return raw.encode("utf-8")
+
+
 def _auth_secret() -> bytes:
-    secret = os.environ.get("AUTH_SECRET", "villora-halli-santhe-dev-secret-change-in-prod").encode("utf-8")
-    return secret
+    return validate_auth_secret()
 
 
 def normalize_indian_phone(raw: str) -> str:
@@ -269,3 +296,10 @@ def require_supplier(user: dict[str, Any] = Depends(get_current_user)) -> dict[s
     if has_role(user, "SUPPLIER") or user.get("supplier_id") is not None:
         return user
     raise HTTPException(403, "Only registered supplier accounts can access the supplier dashboard")
+
+
+def require_admin(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    """Only ADMIN accounts may access platform administration endpoints."""
+    if user.get("is_active", True) and has_role(user, "ADMIN"):
+        return user
+    raise HTTPException(403, "Only platform administrators can access this resource")

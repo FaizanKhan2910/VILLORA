@@ -152,16 +152,46 @@ export function PoolPage({
 
     const unitLabel = livePool.unit || 'unit';
     const inferredMaterial = inferMaterial(livePool.category, livePool.product);
+    const materialImageMap: Record<MaterialType, string> = {
+      cooking_oil: '/products/cooking-oil.svg',
+      shampoo: '/products/shampoo.svg',
+      rice: '/products/rice.svg',
+      wheat: '/products/wheat.svg',
+      milk: '/products/milk.svg',
+    };
     const titleEn = livePool.brand ? `${livePool.product} (${livePool.brand})` : livePool.product;
     const titleKn = livePool.product_kn
       ? livePool.brand
         ? `${livePool.product_kn} (${livePool.brand})`
         : livePool.product_kn
       : titleEn;
+    const categoryLabel = livePool.category || 'Community Pool';
+    const descEn =
+      livePool.description ||
+      livePool.instructions ||
+      `${titleEn} collective pool for ${livePool.village}.`;
+    const descKn =
+      livePool.description_kn ||
+      livePool.instructions ||
+      `${titleKn} ಸಾಮೂಹಿಕ ಖರೀದಿ (${livePool.village}).`;
 
     return {
       ...baseProduct,
+      product_id: String(livePool.product_id ?? livePool.id),
       material: inferredMaterial,
+      image: livePool.images?.[0] || materialImageMap[inferredMaterial],
+      category: {
+        en: categoryLabel,
+        kn: categoryLabel,
+      },
+      shortName: {
+        en: livePool.product || baseProduct.shortName.en,
+        kn: livePool.product_kn || livePool.product || baseProduct.shortName.kn,
+      },
+      description: {
+        en: descEn,
+        kn: descKn,
+      },
       unit: { en: unitLabel, kn: unitLabel },
       target_qty: livePool.target_qty || Math.max(...mappedTiers.map((t) => t.minQty), 50),
       name: {
@@ -514,7 +544,8 @@ export function PoolPage({
   };
 
   const effectiveActivities: PoolActivityItem[] = useMemo(() => {
-    if (isLiveBackendActive && livePool && Array.isArray(livePool.recent_activities)) {
+    if (isLiveBackendActive && livePool) {
+      if (!Array.isArray(livePool.recent_activities)) return [];
       return livePool.recent_activities.map((act) => ({
         id: act.id,
         type: 'joined' as const,
@@ -587,7 +618,7 @@ export function PoolPage({
     poolContract.next_tier_qty !== null
       ? Math.max(0, poolContract.next_tier_qty - totalQty)
       : 0;
-  const savings = Math.max(0, product.shop_price - poolContract.current_unit_price);
+  const savings = Math.max(0, Math.round((product.shop_price - poolContract.current_unit_price) * 100) / 100);
   const savingsPct =
     product.shop_price > 0 ? Math.round((savings / product.shop_price) * 100) : 0;
   const crateItemCount = computeCrateItemCount(totalQty, product.target_qty);

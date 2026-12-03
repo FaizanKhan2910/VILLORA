@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bell,
   Check,
+  Download,
   Home,
   LogOut,
   MapPin,
@@ -385,7 +386,7 @@ export function VillagerDashboardPage({ lang, onLangChange, onNavigate, accessNo
                     {o.final_unit_price ? ` • Final: ₹${o.final_unit_price}/${o.unit}` : ` • Expected: ₹${o.expected_unit_price}/${o.unit}`}
                   </div>
                   <div style={{ fontSize: '0.85rem', marginTop: 4, color: '#52473a' }}>
-                    Payment: <strong>{o.payment_status}</strong>
+                    Payment: <strong>{o.payment_status === 'captured' ? `Completed (Paid ₹${o.charged_amount})` : o.payment_status}</strong>
                     {o.refunded_amount > 0 && ` (Refunded ₹${o.refunded_amount})`}
                     {o.pickup_location && ` • Pickup: ${o.pickup_location}`}
                     {o.pickup_otp && (
@@ -402,7 +403,55 @@ export function VillagerDashboardPage({ lang, onLangChange, onNavigate, accessNo
                     >
                       Open Live Pool
                     </button>
-                    {o.status === 'held' && !['CONFIRMED', 'IN_DELIVERY', 'COMPLETED', 'SETTLED'].includes(o.pool_state) && (
+                    {(o.status === 'completed' || o.status === 'charged') && (
+                      <button
+                        type="button"
+                        className="hs-btn hs-btn-primary hs-btn-sm"
+                        onClick={async () => {
+                          try {
+                            const inv = await api<{
+                              invoice_number: string;
+                              issued_at: string;
+                              order_id: string;
+                              pool_id: string;
+                              product_name: string;
+                              brand: string;
+                              unit: string;
+                              qty: number;
+                              shop_unit_price: number;
+                              final_unit_price: number;
+                              hold_amount: number;
+                              charged_amount: number;
+                              refunded_amount: number;
+                              savings_amount: number;
+                              payment_status: string;
+                              delivery_status: string;
+                              delivered_at: string | null;
+                              pickup_location: string | null;
+                              supplier_name: string;
+                              family_name: string;
+                              village_name: string;
+                            }>(`/api/orders/${o.id}/invoice`);
+                            const html = `<!doctype html><html><head><meta charset="utf-8"><title>${inv.invoice_number}</title><style>body{font-family:system-ui,sans-serif;max-width:680px;margin:32px auto;padding:24px;color:#1f2937}h1{margin:0;color:#14532d}table{width:100%;border-collapse:collapse;margin-top:20px}th,td{padding:10px;border-bottom:1px solid #e5e7eb;text-align:left}th{background:#f8fafc}.meta{display:flex;justify-content:space-between;margin-top:16px;font-size:14px;color:#4b5563}.total{font-size:18px;font-weight:700;color:#14532d}</style></head><body><h1>Halli Santhe — Tax &amp; Delivery Invoice</h1><div class="meta"><div><strong>Invoice:</strong> ${inv.invoice_number}<br><strong>Family:</strong> ${inv.family_name}<br><strong>Village:</strong> ${inv.village_name}</div><div><strong>Date:</strong> ${new Date(inv.issued_at).toLocaleString()}<br><strong>Supplier:</strong> ${inv.supplier_name}<br><strong>Payment:</strong> ${inv.payment_status}</div></div><table><thead><tr><th>Item</th><th>Qty</th><th>Shop Price</th><th>Pool Price</th><th>Paid</th></tr></thead><tbody><tr><td>${inv.product_name} (${inv.brand})</td><td>${inv.qty} ${inv.unit}</td><td>₹${inv.shop_unit_price}/${inv.unit}</td><td>₹${inv.final_unit_price}/${inv.unit}</td><td>₹${inv.charged_amount}</td></tr></tbody></table><p style="margin-top:16px"><strong>Wallet Hold:</strong> ₹${inv.hold_amount} &nbsp;|&nbsp; <strong>Refunded to Wallet:</strong> ₹${inv.refunded_amount} &nbsp;|&nbsp; <strong>Community Savings:</strong> ₹${inv.savings_amount}</p><p class="total">Total Paid: ₹${inv.charged_amount}</p></body></html>`;
+                            const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement('a');
+                            a.href = url;
+                            a.download = `${inv.invoice_number}.html`;
+                            document.body.appendChild(a);
+                            a.click();
+                            a.remove();
+                            URL.revokeObjectURL(url);
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : 'Failed to download invoice');
+                          }
+                        }}
+                      >
+                        <Download size={14} />
+                        <span>Download Invoice</span>
+                      </button>
+                    )}
+                    {o.status === 'held' && (!o.pool_state || !['CONFIRMED', 'IN_DELIVERY', 'COMPLETED', 'SETTLED'].includes(o.pool_state)) && (
                       <button
                         type="button"
                         className="hs-btn hs-btn-secondary hs-btn-sm"

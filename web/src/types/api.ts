@@ -45,6 +45,9 @@ export interface Pool {
   product_id?: number;
   product: string;
   product_kn?: string | null;
+  description?: string | null;
+  description_kn?: string | null;
+  instructions?: string | null;
   brand?: string | null;
   category?: string | null;
   images?: string[];

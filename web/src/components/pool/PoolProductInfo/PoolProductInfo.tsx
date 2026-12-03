@@ -13,7 +13,7 @@ export function PoolProductInfo({
   currentUnitPrice,
 }: PoolProductInfoProps) {
   const t = POOL_TRANSLATIONS[lang];
-  const savings = Math.max(0, product.shop_price - currentUnitPrice);
+  const savings = Math.max(0, Math.round((product.shop_price - currentUnitPrice) * 100) / 100);
   const savingsPct =
     product.shop_price > 0 ? Math.round((savings / product.shop_price) * 100) : 0;
   const unit = product.unit[lang];
