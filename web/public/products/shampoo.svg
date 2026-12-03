@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <rect width="120" height="120" rx="20" fill="#EAF5F0"/>
+  <circle cx="60" cy="64" r="42" fill="#D2EBE0" opacity="0.7"/>
+  <!-- Herbal pump bottle -->
+  <path d="M56 19H68L72 24H63V32H57V22H52L56 19Z" fill="#4F3826"/>
+  <rect x="52" y="31" width="16" height="7" rx="2" fill="#7E4F2B"/>
+  <path d="M42 48C42 41.4 47.4 36 54 36H66C72.6 36 78 41.4 78 48V91C78 94.9 74.9 98 71 98H49C45.1 98 42 94.9 42 91V48Z" fill="#248269" stroke="#144D3E" stroke-width="2.5"/>
+  <path d="M45 52C45 45 50 40 56 40H64C70 40 75 45 75 52V62H45V52Z" fill="#35A285" opacity="0.5"/>
+  <!-- Label -->
+  <rect x="47" y="57" width="26" height="28" rx="4" fill="#FBF7EE" stroke="#D2C2A8" stroke-width="1.5"/>
+  <!-- Botanical leaf -->
+  <path d="M60 63C65 65 67 70 64 76C59 75 56 71 57 65L60 63Z" fill="#1E5638"/>
+  <path d="M60 65V79" stroke="#1E5638" stroke-width="1.6" stroke-linecap="round"/>
+  <!-- Gloss -->
+  <path d="M48 45V54" stroke="#B6EFE0" stroke-width="2.5" stroke-linecap="round" opacity="0.7"/>
+</svg>

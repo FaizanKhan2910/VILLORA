@@ -4,11 +4,35 @@ const NAV_EVENT = 'villora:navigate';
 
 export type RouteMatch =
   | { name: 'landing' }
-  | { name: 'pool'; poolId: number };
+  | { name: 'catalog' }
+  | { name: 'product'; productKey: string }
+  | { name: 'pool'; poolId: number }
+  | { name: 'register'; mode: 'register' | 'login' }
+  | { name: 'dashboard' }
+  | { name: 'verifier' };
 
 export function parseRoute(pathname: string): RouteMatch {
   const clean = pathname.replace(/\/+$/, '') || '/';
-  const poolMatch = /^\/pool\/(\d+)$/i.exec(clean);
+  if (clean === '/register') {
+    return { name: 'register', mode: 'register' };
+  }
+  if (clean === '/login') {
+    return { name: 'register', mode: 'login' };
+  }
+  if (clean === '/dashboard') {
+    return { name: 'dashboard' };
+  }
+  if (clean === '/verifier') {
+    return { name: 'verifier' };
+  }
+  if (clean === '/catalog') {
+    return { name: 'catalog' };
+  }
+  const prodMatch = /^\/catalog\/([^/]+)$/i.exec(clean);
+  if (prodMatch) {
+    return { name: 'product', productKey: decodeURIComponent(prodMatch[1]) };
+  }
+  const poolMatch = /^\/pool\/(\d+)(?:\/live)?$/i.exec(clean);
   if (poolMatch) {
     const id = Number.parseInt(poolMatch[1], 10);
     if (Number.isFinite(id) && id > 0) {

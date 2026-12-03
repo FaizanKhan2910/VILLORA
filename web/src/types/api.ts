@@ -1,4 +1,12 @@
-export type PoolState = 'OPEN' | 'BIDDING' | 'AWARDING' | 'AWARDED' | 'FAILED';
+export type PoolState =
+  | 'OPEN'
+  | 'BIDDING'
+  | 'REVEAL'
+  | 'AWARDING'
+  | 'AWARDED'
+  | 'IN_DELIVERY'
+  | 'SETTLED'
+  | 'FAILED';
 
 export interface PoolTier {
   from_qty: number;
@@ -6,14 +14,41 @@ export interface PoolTier {
   price: number;
 }
 
+export interface PoolActivityRecord {
+  id: string;
+  type: string;
+  household_name: string;
+  qty: number;
+  unit: string;
+  created_at?: number | null;
+}
+
+export interface PoolAwardInfo {
+  supplier_id: number | string;
+  supplier: string;
+  unit_price: number;
+  delivery_fee: number;
+  effective: number;
+  total: number;
+}
+
 export interface Pool {
   id: number;
   village: string;
+  cluster_id?: number | string | null;
   product_id?: number;
   product: string;
   product_kn?: string | null;
+  brand?: string | null;
+  category?: string | null;
+  images?: string[];
   unit: string;
   state: PoolState;
+  opens_at?: string | null;
+  closes_at?: string | null;
+  minimum_demand?: number;
+  maximum_demand?: number | null;
+  target_qty?: number;
   shop_price: number;
   total_qty: number;
   households: number;
@@ -21,7 +56,11 @@ export interface Pool {
   current_unit_price: number | null;
   next_tier_qty: number | null;
   next_tier_price: number | null;
+  remaining_to_next_tier?: number | null;
   tiers: PoolTier[];
+  award?: PoolAwardInfo | null;
+  recent_activities?: PoolActivityRecord[];
+  active_viewers?: number;
 }
 
 export interface PlaceOrderInput {
@@ -46,8 +85,11 @@ export interface Household {
 const KNOWN_STATES: ReadonlySet<string> = new Set([
   'OPEN',
   'BIDDING',
+  'REVEAL',
   'AWARDING',
   'AWARDED',
+  'IN_DELIVERY',
+  'SETTLED',
   'FAILED',
 ]);
 

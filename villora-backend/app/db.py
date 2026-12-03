@@ -15,9 +15,12 @@ try:                                            # python-dotenv is optional; pla
 except ImportError:
     pass
 
-from pymongo import ASCENDING, DESCENDING, MongoClient
+from pymongo import ASCENDING, DESCENDING, TEXT, MongoClient
+from pymongo.client_session import ClientSession
 from pymongo.database import Database
 from pymongo.errors import ConfigurationError, OperationFailure, ServerSelectionTimeoutError
+
+from .models.validators import apply_collection_validators
 
 _client = None
 
@@ -79,27 +82,194 @@ def ping():
 
 def ensure_indexes(d: Database):
     """create_index is a no-op when an identical index already exists, so this is safe on every startup."""
-    # Rule 1: a household can hold at most one order per pool. Clean up any legacy non-unique index/duplicates first.
-    try:
-        d.orders.drop_index("pool_household")
-    except OperationFailure:
-        pass
+    apply_collection_validators(d)
+
+    # --- Users ---
+    # Unique phone for authentication lookup; partial unique email when provided.
+    d.users.create_index([("phone", ASCENDING)], unique=True, name="uniq_user_phone")
+    d.users.create_index(
+        [("email", ASCENDING)],
+        unique=True,
+        partialFilterExpression={"email": {"$type": "string"}},
+        name="uniq_user_email",
+    )
+    d.users.create_index([("role", ASCENDING), ("is_active", ASCENDING)], name="role_active")
+
+    # --- Clusters & Villages ---
+    d.clusters.create_index([("cluster_code", ASCENDING)], unique=True, name="uniq_cluster_code")
+    d.villages.create_index([("village_code", ASCENDING)], unique=True, name="uniq_village_code")
+    d.villages.create_index([("cluster_id", ASCENDING), ("is_active", ASCENDING)], name="cluster_active")
+
+    # --- Households ---
+    d.households.create_index([("village", ASCENDING)], name="village")
+    d.households.create_index([("phone", ASCENDING)], unique=True, name="uniq_phone")
+    d.households.create_index([("village_id", ASCENDING), ("verification_status", ASCENDING)], name="village_verification")
+    d.households.create_index(
+        [("household_code", ASCENDING)],
+        unique=True,
+        partialFilterExpression={"household_code": {"$type": "string"}},
+        name="uniq_household_code",
+    )
+
+    # --- Families (multiple independent families per physical household) ---
+    d.families.create_index([("family_code", ASCENDING)], unique=True, name="uniq_family_code")
+    # Prevent one user from creating multiple active family accounts to manipulate demand.
+    d.families.create_index(
+        [("primary_contact_user_id", ASCENDING)],
+        unique=True,
+        partialFilterExpression={"is_active": True},
+        name="uniq_active_primary_contact_user",
+    )
+    # Allow multiple distinct families per house, but block duplicate registration of the same family in one house.
+    d.families.create_index(
+        [("household_id", ASCENDING), ("family_name_normalized", ASCENDING)],
+        unique=True,
+        partialFilterExpression={"is_active": True},
+        name="uniq_household_family_name",
+    )
+    d.families.create_index([("household_id", ASCENDING), ("verification_status", ASCENDING)], name="household_verification")
+
+    # --- Household Members ---
+    d.household_members.create_index([("family_id", ASCENDING), ("user_id", ASCENDING)], name="family_user")
+    d.household_members.create_index(
+        [("family_id", ASCENDING), ("user_id", ASCENDING)],
+        unique=True,
+        partialFilterExpression={"user_id": {"$exists": True}},
+        name="uniq_family_user_present",
+    )
+
+    # --- Products & Suppliers ---
+    d.products.create_index(
+        [("catalogue_id", ASCENDING)],
+        unique=True,
+        partialFilterExpression={"catalogue_id": {"$type": "string"}},
+        name="uniq_catalogue_id",
+    )
+    d.products.create_index([("category", ASCENDING), ("brand", ASCENDING), ("is_active", ASCENDING)], name="category_brand_active")
+    d.products.create_index(
+        [("name_en", TEXT), ("name_kn", TEXT), ("brand", TEXT), ("category", TEXT)],
+        name="text_product_search",
+    )
+    d.suppliers.create_index(
+        [("user_id", ASCENDING)],
+        unique=True,
+        partialFilterExpression={"user_id": {"$exists": True}},
+        name="uniq_supplier_user",
+    )
+    d.suppliers.create_index([("serviceable_clusters", ASCENDING), ("is_active", ASCENDING), ("rating", DESCENDING)], name="cluster_rating_active")
+
+    # --- Pools ---
+    d.pools.create_index([("village", ASCENDING), ("state", ASCENDING)], name="village_state")
+    d.pools.create_index([("product_id", ASCENDING), ("cluster_id", ASCENDING), ("state", ASCENDING)], name="product_cluster_state")
+    d.pools.create_index(
+        [("product_id", ASCENDING), ("brand", ASCENDING), ("cluster_id", ASCENDING)],
+        unique=True,
+        partialFilterExpression={"state": {"$in": ["open", "OPEN"]}, "cluster_id": {"$exists": True}},
+        name="uniq_open_pool_product_brand_cluster",
+    )
+    d.pools.create_index([("state", ASCENDING), ("closes_at", ASCENDING)], name="state_closes_at")
+
+    # --- Orders (OrderLines) ---
+    # Rule 1: a household (legacy) or family can hold at most one active order per pool.
+    for old_name in ("pool_household", "uniq_pool_household"):
+        try:
+            idx_info = d.orders.index_information()
+            if old_name == "pool_household" or (old_name in idx_info and "partialFilterExpression" not in idx_info[old_name]):
+                d.orders.drop_index(old_name)
+        except OperationFailure:
+            pass
     for dup in d.orders.aggregate([
+        {"$match": {"family_id": {"$exists": False}}},
         {"$group": {"_id": {"p": "$pool_id", "h": "$household_id"}, "ids": {"$push": "$_id"}, "n": {"$sum": 1}}},
         {"$match": {"n": {"$gt": 1}}},
     ]):
         d.orders.delete_many({"_id": {"$in": dup["ids"][1:]}})
-    d.orders.create_index([("pool_id", ASCENDING), ("household_id", ASCENDING)], unique=True, name="uniq_pool_household")
+    d.orders.create_index(
+        [("pool_id", ASCENDING), ("household_id", ASCENDING)],
+        unique=True,
+        partialFilterExpression={"order_scope": "household"},
+        name="uniq_pool_household",
+    )
+    # Also enforce at most one active order per family per pool when family_id is populated.
+    d.orders.create_index(
+        [("pool_id", ASCENDING), ("family_id", ASCENDING)],
+        unique=True,
+        partialFilterExpression={"family_id": {"$exists": True}, "status": {"$in": ["held", "charged"]}},
+        name="uniq_pool_family_active",
+    )
     # Fast $match for the live basket total.
     d.orders.create_index([("pool_id", ASCENDING), ("status", ASCENDING)], name="pool_status")
+    d.orders.create_index(
+        [("idempotency_key", ASCENDING)],
+        unique=True,
+        partialFilterExpression={"idempotency_key": {"$type": "string"}},
+        name="uniq_order_idempotency",
+    )
+
+    # --- Bids & Awards ---
     d.bids.create_index([("pool_id", ASCENDING), ("supplier_id", ASCENDING)], unique=True, name="uniq_pool_supplier")
+    d.bids.create_index([("pool_id", ASCENDING), ("status", ASCENDING), ("valid", ASCENDING)], name="pool_status_valid")
+    d.awards.create_index([("pool_id", ASCENDING)], unique=True, name="uniq_award_pool")
+    d.awards.create_index([("supplier_id", ASCENDING), ("awarded_at", DESCENDING)], name="supplier_awarded_at")
+
+    # --- Payments ---
+    d.payments.create_index([("order_line_id", ASCENDING)], unique=True, name="uniq_payment_order_line")
+    d.payments.create_index(
+        [("idempotency_key", ASCENDING)],
+        unique=True,
+        partialFilterExpression={"idempotency_key": {"$type": "string"}},
+        name="uniq_payment_idempotency",
+    )
+    d.payments.create_index([("pool_id", ASCENDING), ("status", ASCENDING)], name="payment_pool_status")
+
+    # --- Deliveries ---
+    d.deliveries.create_index([("order_line_id", ASCENDING)], unique=True, name="uniq_delivery_order_line")
+    d.deliveries.create_index([("supplier_id", ASCENDING), ("delivery_status", ASCENDING)], name="supplier_delivery_status")
+    d.deliveries.create_index([("pool_id", ASCENDING), ("delivery_status", ASCENDING)], name="pool_delivery_status")
+
+    # --- Ledger ---
     # Ledger: unique seq -> no two entries can claim the same position.
     #         unique prev -> no two entries can extend the same parent (the chain can never fork).
     d.ledger.create_index([("seq", DESCENDING)], unique=True, name="uniq_seq")
     d.ledger.create_index([("prev", ASCENDING)], unique=True, name="uniq_prev")
-    d.households.create_index([("village", ASCENDING)], name="village")
-    d.households.create_index([("phone", ASCENDING)], unique=True, name="uniq_phone")
-    d.pools.create_index([("village", ASCENDING), ("state", ASCENDING)], name="village_state")
+    d.ledger.create_index([("related_pool_id", ASCENDING), ("seq", ASCENDING)], name="ledger_pool_seq")
+
+    # --- Notifications (TTL) ---
+    d.notifications.create_index([("expires_at", ASCENDING)], expireAfterSeconds=0, name="ttl_notifications_expires")
+    d.notifications.create_index([("user_id", ASCENDING), ("is_read", ASCENDING), ("created_at", DESCENDING)], name="user_read_created")
+
+    # --- Auth OTP & Revoked Tokens (TTL) ---
+    d.otp_challenges.create_index([("expires_at", ASCENDING)], expireAfterSeconds=0, name="ttl_otp_expires")
+    d.otp_challenges.create_index([("phone", ASCENDING), ("used", ASCENDING), ("created_at", DESCENDING)], name="otp_phone_used")
+    d.revoked_tokens.create_index([("expires_at", ASCENDING)], expireAfterSeconds=0, name="ttl_revoked_tokens")
+    d.revoked_tokens.create_index([("jti", ASCENDING)], unique=True, name="uniq_revoked_jti")
+
+    # --- Join / Village Requests ---
+    d.family_join_requests.create_index([("family_id", ASCENDING), ("status", ASCENDING)], name="family_join_status")
+    d.family_join_requests.create_index([("user_id", ASCENDING), ("family_id", ASCENDING)], name="family_join_user")
+    d.household_join_requests.create_index([("household_id", ASCENDING), ("status", ASCENDING)], name="hh_join_status")
+
+
+def run_in_transaction(fn, *, require_txn: bool = False):
+    """Execute `fn(session)` inside a MongoDB transaction when supported (replica set / Atlas).
+
+    Falls back to `fn(None)` on standalone MongoDB instances unless `require_txn=True`.
+    """
+    c = client()
+    try:
+        with c.start_session() as session:
+            try:
+                return session.with_transaction(lambda s: fn(s))
+            except OperationFailure as e:
+                if e.code in (20, 263) or "Transaction numbers are only allowed" in str(e):
+                    if require_txn:
+                        raise
+                    return fn(None)
+                raise
+    except ConfigurationError:
+        if require_txn:
+            raise
+        return fn(None)
 
 
 def init(reset=False):
@@ -107,8 +277,13 @@ def init(reset=False):
     ping()                                      # fail fast with a clear, actionable message
     d = database()
     if reset:
-        for name in ("households", "products", "suppliers", "pools", "orders", "bids", "ledger"):
+        for name in (
+            "users", "clusters", "villages", "households", "families", "household_members",
+            "products", "suppliers", "pools", "orders", "bids", "awards", "payments",
+            "deliveries", "ledger", "notifications", "otp_challenges", "revoked_tokens",
+            "family_join_requests", "household_join_requests", "village_requests",
+        ):
             d.drop_collection(name)
     ensure_indexes(d)
-    if d.households.estimated_document_count() == 0:
+    if d.households.estimated_document_count() == 0 or d.villages.estimated_document_count() == 0:
         seed(d)

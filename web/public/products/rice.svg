@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <rect width="120" height="120" rx="20" fill="#F5EFE3"/>
+  <circle cx="60" cy="64" r="42" fill="#E8DCC6" opacity="0.7"/>
+  <!-- Woven jute sack -->
+  <path d="M42 36L38 26C45 28 52 25 60 27C68 25 75 28 82 26L78 36H42Z" fill="#C9A875" stroke="#7E592C" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M42 36C34 48 31 68 35 86C37 93 45 97 60 97C75 97 83 93 85 86C89 68 86 48 78 36H42Z" fill="#D9BC8C" stroke="#7E592C" stroke-width="2.5" stroke-linejoin="round"/>
+  <!-- Tie rope -->
+  <path d="M41 37H79" stroke="#8C3419" stroke-width="3.5" stroke-linecap="round"/>
+  <!-- Rice bowl/window on sack -->
+  <ellipse cx="60" cy="68" rx="18" ry="15" fill="#FBF7EE" stroke="#A68658" stroke-width="1.8"/>
+  <!-- Individual rice grains -->
+  <ellipse cx="53" cy="64" rx="4" ry="1.8" transform="rotate(-20 53 64)" fill="#FFFFFF" stroke="#CFC2A9" stroke-width="1"/>
+  <ellipse cx="62" cy="63" rx="4" ry="1.8" transform="rotate(15 62 63)" fill="#FFFFFF" stroke="#CFC2A9" stroke-width="1"/>
+  <ellipse cx="68" cy="68" rx="4" ry="1.8" transform="rotate(-12 68 68)" fill="#FFFFFF" stroke="#CFC2A9" stroke-width="1"/>
+  <ellipse cx="56" cy="71" rx="4" ry="1.8" transform="rotate(24 56 71)" fill="#FFFFFF" stroke="#CFC2A9" stroke-width="1"/>
+  <ellipse cx="63" cy="74" rx="4" ry="1.8" transform="rotate(-8 63 74)" fill="#FFFFFF" stroke="#CFC2A9" stroke-width="1"/>
+  <ellipse cx="51" cy="70" rx="3.5" ry="1.6" transform="rotate(-32 51 70)" fill="#FFFFFF" stroke="#CFC2A9" stroke-width="1"/>
+</svg>

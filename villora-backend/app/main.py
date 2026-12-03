@@ -8,12 +8,32 @@ from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 from . import db, ledger
 from .auction import award, commit_hash, next_tier, unit_price
+from .routes_catalog import router as catalog_router
+from .routes_onboarding import router as onboarding_router
 
 app = FastAPI(title="Villora API")
 app.add_middleware(CORSMiddleware, allow_origins=os.environ.get("CORS", "http://localhost:5173").split(","),
                    allow_methods=["*"], allow_headers=["*"])
 api = APIRouter(prefix="/api")
 LIVE = ["held", "charged"]                      # order statuses that count toward the basket
+VIEWER_TTL_SECONDS = 15.0
+_POOL_VIEWERS: dict[str, dict[str, float]] = {}
+
+
+def _prune_and_count_viewers(pid) -> int:
+    key = str(pid)
+    bucket = _POOL_VIEWERS.get(key)
+    if not bucket:
+        return 0
+    now = time.monotonic()
+    stale = [vid for vid, ts in bucket.items() if now - ts > VIEWER_TTL_SECONDS]
+    for vid in stale:
+        bucket.pop(vid, None)
+    return len(bucket)
+
+
+class PresenceIn(BaseModel):
+    viewer_id: str
 
 
 @app.on_event("startup")
@@ -56,15 +76,69 @@ def basket(d, pid):
     return (r["total_qty"], len(r["hset"]), r["order_count"]) if r else (0, 0, 0)
 
 
+def _recent_pool_activities(d, pid, unit: str):
+    rows = list(d.orders.find({"pool_id": pid, "status": {"$in": LIVE}}).sort("created_at", -1).limit(8))
+    if not rows:
+        return []
+    fids = [r["family_id"] for r in rows if r.get("family_id") is not None]
+    hids = [r["household_id"] for r in rows if r.get("household_id") is not None]
+    fams = {f["_id"]: f.get("family_name") for f in d.families.find({"_id": {"$in": fids}}, {"family_name": 1})} if fids else {}
+    hhs = {h["_id"]: h.get("name") for h in d.households.find({"_id": {"$in": hids}}, {"name": 1})} if hids else {}
+    out = []
+    for r in rows:
+        label = fams.get(r.get("family_id")) or hhs.get(r.get("household_id")) or f"Family #{r.get('household_id')}"
+        out.append({
+            "id": str(r["_id"]),
+            "type": "joined",
+            "household_name": label,
+            "qty": r["qty"],
+            "unit": unit,
+            "created_at": r.get("created_at"),
+        })
+    return out
+
+
 def pool_view(d, p):
     q, n, oc = basket(d, p["_id"])
     prod = d.products.find_one({"_id": p["product_id"]}) or {}
-    nq, npz = next_tier(p["tiers"], q)
-    return {"id": p["_id"], "village": p["village"], "product_id": p["product_id"],
-            "product": prod.get("name_en"), "product_kn": prod.get("name_kn"), "unit": prod.get("unit"),
-            "state": p["state"].upper(), "shop_price": p["shop_price"], "total_qty": q, "households": n,
-            "order_count": oc, "current_unit_price": unit_price(p["tiers"], q),
-            "next_tier_qty": nq, "next_tier_price": npz, "tiers": p["tiers"]}
+    tiers = p.get("tiers", [])
+    nq, npz = next_tier(tiers, q)
+    remaining = max(0.0, round(nq - q, 2)) if nq is not None else None
+    last_tier_qty = max((t.get("from_qty", 0) for t in tiers), default=300)
+    target_qty = max(last_tier_qty, 50)
+    state_upper = str(p.get("state", "open")).upper()
+    unit = prod.get("unit") or "unit"
+    award_info = p.get("award") if state_upper in ("AWARDED", "IN_DELIVERY", "SETTLED") else None
+    return {
+        "id": str(p["_id"]) if isinstance(p["_id"], ObjectId) else p["_id"],
+        "village": p["village"],
+        "cluster_id": str(p["cluster_id"]) if isinstance(p.get("cluster_id"), ObjectId) else p.get("cluster_id"),
+        "product_id": str(p["product_id"]) if isinstance(p["product_id"], ObjectId) else p["product_id"],
+        "product": prod.get("name_en") or prod.get("name"),
+        "product_kn": prod.get("name_kn"),
+        "brand": p.get("brand") or prod.get("brand") or "Standard",
+        "category": prod.get("category", "groceries"),
+        "images": prod.get("images", []),
+        "unit": unit,
+        "state": state_upper,
+        "opens_at": p.get("opens_at"),
+        "closes_at": p.get("closes_at"),
+        "minimum_demand": p.get("minimum_demand", 0),
+        "maximum_demand": p.get("maximum_demand"),
+        "target_qty": target_qty,
+        "shop_price": p["shop_price"],
+        "total_qty": q,
+        "households": n,
+        "order_count": oc,
+        "current_unit_price": unit_price(tiers, q),
+        "next_tier_qty": nq,
+        "next_tier_price": npz,
+        "remaining_to_next_tier": remaining,
+        "tiers": tiers,
+        "award": award_info,
+        "recent_activities": _recent_pool_activities(d, p["_id"], unit),
+        "active_viewers": _prune_and_count_viewers(p["_id"]),
+    }
 
 
 def get_pool(d, pid):
@@ -87,7 +161,7 @@ def place_order(d, pid, household_id, qty, limit_price=None):
         raise HTTPException(409, "household is not active")
     limit = limit_price or p["shop_price"]
     hold = round(qty * limit, 2)                 # hold the most they could pay; refund the difference after award
-    doc = {"pool_id": pid, "household_id": household_id, "qty": qty, "limit_price": limit,
+    doc = {"pool_id": pid, "household_id": household_id, "order_scope": "household", "qty": qty, "limit_price": limit,
            "hold": hold, "charged": 0, "refunded": 0, "status": "held", "created_at": time.time()}
     try:
         oid = d.orders.insert_one(doc).inserted_id   # one self-contained document; atomic on its own
@@ -123,6 +197,24 @@ def pools(d=Depends(db.get_db)):
 @api.get("/pools/{pid}")
 def pool(pid: int, d=Depends(db.get_db)):
     return pool_view(d, get_pool(d, pid))
+
+
+@api.post("/pools/{pid}/presence")
+def pool_presence_ping(pid: int, body: PresenceIn, d=Depends(db.get_db)):
+    get_pool(d, pid)
+    key = str(pid)
+    bucket = _POOL_VIEWERS.setdefault(key, {})
+    bucket[body.viewer_id] = time.monotonic()
+    return {"active_viewers": _prune_and_count_viewers(pid)}
+
+
+@api.delete("/pools/{pid}/presence")
+def pool_presence_leave(pid: int, viewer_id: str):
+    key = str(pid)
+    bucket = _POOL_VIEWERS.get(key)
+    if bucket:
+        bucket.pop(viewer_id, None)
+    return {"active_viewers": _prune_and_count_viewers(pid)}
 
 
 @api.post("/pools/{pid}/orders")
@@ -189,6 +281,10 @@ def do_award(pid: int, d=Depends(db.get_db)):
     if not res:
         for o in orders:
             d.orders.update_one({"_id": o["id"], "status": "held"}, {"$set": {"refunded": o["hold"], "status": "refunded"}})
+            d.payments.update_one(
+                {"order_line_id": o["id"], "status": "held"},
+                {"$set": {"refunded_amount": o["hold"], "status": "refunded"}},
+            )
         d.pools.update_one({"_id": pid}, {"$set": {"state": "failed"}})
         ledger.append(d, "pool_failed", {"pool": pid})
         return {"state": "FAILED", "reason": "not enough valid bids or demand; every hold refunded"}
@@ -196,10 +292,14 @@ def do_award(pid: int, d=Depends(db.get_db)):
     for o in orders:                           # each order settles itself in one atomic single-document update
         if o["id"] in kept:
             charge = round(o["qty"] * res["effective"], 2)
-            upd = {"charged": charge, "refunded": round(o["hold"] - charge, 2), "status": "charged"}
+            refund = round(o["hold"] - charge, 2)
+            upd = {"charged": charge, "refunded": refund, "status": "charged"}
+            pay_upd = {"charged_amount": charge, "refunded_amount": refund, "status": "charged"}
         else:
             upd = {"refunded": o["hold"], "status": "dropped"}
+            pay_upd = {"refunded_amount": o["hold"], "status": "refunded"}
         d.orders.update_one({"_id": o["id"], "status": "held"}, {"$set": upd})
+        d.payments.update_one({"order_line_id": o["id"], "status": "held"}, {"$set": pay_upd})
     out = {k: v for k, v in res.items() if k != "kept"}
     d.pools.update_one({"_id": pid}, {"$set": {"state": "awarded", "award": out}})   # award lives on the pool doc
     ledger.append(d, "award", {"pool": pid, **out})
@@ -230,3 +330,5 @@ def reset():
 
 
 app.include_router(api)
+app.include_router(onboarding_router)
+app.include_router(catalog_router)

@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { computePotFillPercent } from '../components/pool/PoolPot';
 import { ApiError, api } from '../lib/api';
-import { PoolPage } from '../pages/PoolPage';
+import { LivePoolPage as PoolPage } from '../pages/LivePoolPage';
 import type { Pool, PoolTier } from '../types/api';
 
 const SAMPLE_TIERS: PoolTier[] = [

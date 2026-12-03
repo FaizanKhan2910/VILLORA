@@ -1,0 +1,322 @@
+import { api } from './api';
+import type { AppLanguage } from '../data/i18n';
+import type { PoolTier } from '../types/api';
+
+export type DashboardState =
+  | 'NOT_REGISTERED'
+  | 'PROFILE_INCOMPLETE'
+  | 'FAMILY_PENDING'
+  | 'FAMILY_NEEDS_CORRECTION'
+  | 'FAMILY_REJECTED'
+  | 'FAMILY_VERIFIED'
+  | 'FAMILY_SUSPENDED';
+
+export interface UserSummary {
+  id: string | number;
+  name: string;
+  phone: string;
+  email?: string | null;
+  role: string;
+  preferred_language: AppLanguage;
+  village_id?: string | number | null;
+  village_name?: string | null;
+  is_authorized_verifier?: boolean;
+}
+
+export interface VillageRecord {
+  id: string | number;
+  name: string;
+  village_code: string;
+  district: string;
+  state: string;
+  taluk?: string | null;
+  name_kn?: string | null;
+  pincode?: string | null;
+  cluster_id: string | number;
+}
+
+export interface HouseholdSummary {
+  id: string | number;
+  household_code: string;
+  village_id?: string | number | null;
+  village: string;
+  address?: string | null;
+  head_of_household?: string | null;
+  verification_status: string;
+}
+
+export interface FamilySummary {
+  id: string | number;
+  household_id: string | number;
+  family_code: string;
+  family_name: string;
+  member_count: number;
+  member_names?: string[];
+  shg_vouching_reference?: string | null;
+  verification_status: string;
+  verification_notes?: string | null;
+  verification_history?: Array<{
+    status: string;
+    method: string;
+    notes?: string | null;
+    timestamp: string;
+  }>;
+}
+
+export interface VillagerPoolItem {
+  id: string | number;
+  village: string;
+  product_id: string | number;
+  product: string;
+  product_kn?: string | null;
+  brand: string;
+  category: string;
+  unit: string;
+  state: string;
+  closes_at?: string | null;
+  shop_price: number;
+  total_qty: number;
+  households: number;
+  current_unit_price: number | null;
+  next_tier_qty: number | null;
+  next_tier_price: number | null;
+  remaining_to_next_tier: number | null;
+  tiers: PoolTier[];
+}
+
+export interface VillagerOrderItem {
+  id: string;
+  pool_id: string | number;
+  product: string;
+  brand: string;
+  unit: string;
+  qty: number;
+  limit_price: number;
+  shop_price: number;
+  hold_amount: number;
+  charged_amount: number;
+  refunded_amount: number;
+  expected_unit_price: number;
+  final_unit_price?: number | null;
+  status: string;
+  payment_status: string;
+  delivery_status?: string | null;
+  pickup_location?: string | null;
+}
+
+export interface SavingsSummary {
+  total_savings: number;
+  monthly_savings: number;
+  completed_orders: number;
+  by_product: Array<{
+    product: string;
+    brand: string;
+    orders: number;
+    saved: number;
+    shop_total: number;
+    paid_total: number;
+  }>;
+}
+
+export interface NotificationItem {
+  id: string;
+  title: string;
+  message: string;
+  is_read: boolean;
+  created_at: string;
+}
+
+export interface DashboardPayload {
+  dashboard_state: DashboardState;
+  user: UserSummary;
+  village: VillageRecord | null;
+  household: HouseholdSummary | null;
+  family: FamilySummary | null;
+  pending_member_requests: Array<{
+    id: string;
+    user_name?: string;
+    user_phone?: string;
+    relationship: string;
+  }>;
+  pools: VillagerPoolItem[];
+  orders: VillagerOrderItem[];
+  savings: SavingsSummary;
+  notifications: NotificationItem[];
+}
+
+export interface PendingVerificationItem extends FamilySummary {
+  household: HouseholdSummary | null;
+  sibling_family_count: number;
+  primary_contact: {
+    id: string | number | null;
+    name: string | null;
+    phone: string | null;
+  };
+}
+
+const TOKEN_KEY = 'villora_token';
+
+export function saveAuthToken(token: string | null): void {
+  try {
+    if (token) {
+      window.localStorage.setItem(TOKEN_KEY, token);
+    } else {
+      window.localStorage.removeItem(TOKEN_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function hasAuthToken(): boolean {
+  try {
+    return Boolean(window.localStorage.getItem(TOKEN_KEY));
+  } catch {
+    return false;
+  }
+}
+
+export async function requestRegisterOtp(phone: string, preferred_language: AppLanguage) {
+  return api<{ ok: boolean; phone: string; simulated_otp?: string; expires_in_seconds: number }>(
+    '/api/auth/register',
+    { method: 'POST', body: { phone, preferred_language } }
+  );
+}
+
+export async function requestLoginOtp(phone: string) {
+  return api<{ ok: boolean; phone: string; simulated_otp?: string; expires_in_seconds: number }>(
+    '/api/auth/login',
+    { method: 'POST', body: { phone } }
+  );
+}
+
+export async function verifyOtp(
+  phone: string,
+  otp: string,
+  purpose: 'register' | 'login',
+  preferred_language: AppLanguage
+) {
+  const res = await api<{ token: string; dashboard_state: DashboardState; next_step: string; user: UserSummary }>(
+    '/api/auth/verify-otp',
+    { method: 'POST', body: { phone, otp, purpose, preferred_language } }
+  );
+  saveAuthToken(res.token);
+  return res;
+}
+
+export async function logoutSession() {
+  try {
+    await api('/api/auth/logout', { method: 'POST' });
+  } finally {
+    saveAuthToken(null);
+  }
+}
+
+export async function fetchRegistrationStatus() {
+  return api<{
+    dashboard_state: DashboardState;
+    next_step: string;
+    user: UserSummary;
+    village: VillageRecord | null;
+    household: HouseholdSummary | null;
+    family: FamilySummary | null;
+  }>('/api/registration/status');
+}
+
+export async function saveProfile(input: {
+  name: string;
+  preferred_language: AppLanguage;
+  email?: string;
+  village_id?: string | number;
+  ward?: string;
+}) {
+  return api<{ user: UserSummary }>('/api/registration/profile', { method: 'POST', body: input });
+}
+
+export async function fetchVillages() {
+  return api<VillageRecord[]>('/api/villages');
+}
+
+export async function requestAddVillage(input: {
+  village_name: string;
+  district: string;
+  state: string;
+  pincode?: string;
+}) {
+  return api<{ id: string; status: string }>('/api/villages/requests', { method: 'POST', body: input });
+}
+
+export async function searchHouseholds(query: string) {
+  return api<HouseholdSummary[]>(`/api/households/search?q=${encodeURIComponent(query)}`);
+}
+
+export async function createHousehold(input: {
+  village_id: string | number;
+  address: string;
+  head_of_household?: string;
+  landmark_description?: string;
+}) {
+  return api<HouseholdSummary>('/api/households', { method: 'POST', body: input });
+}
+
+export async function joinHousehold(household_id: string | number) {
+  return api<{ household: HouseholdSummary; status: string }>('/api/households/join-request', {
+    method: 'POST',
+    body: { household_id },
+  });
+}
+
+export async function createFamily(input: {
+  household_id: string | number;
+  family_name: string;
+  member_count: number;
+  member_names?: string[];
+  shg_vouching_reference?: string;
+  verification_evidence?: string;
+}) {
+  return api<FamilySummary>('/api/families', { method: 'POST', body: input });
+}
+
+export async function joinFamily(family_code: string, relationship: string) {
+  return api('/api/families/join-request', {
+    method: 'POST',
+    body: { family_code, relationship },
+  });
+}
+
+export async function decideMemberRequest(family_id: string | number, request_id: string, approve: boolean) {
+  return api(`/api/families/${family_id}/members/${request_id}/approve`, {
+    method: 'POST',
+    body: { approve },
+  });
+}
+
+export async function fetchVillagerDashboard() {
+  return api<DashboardPayload>('/api/villager/dashboard');
+}
+
+export async function joinVillagerPool(pool_id: string | number, qty: number) {
+  return api<{ ok: boolean; order_id: string; hold_amount: number }>(`/api/villager/pools/${pool_id}/join`, {
+    method: 'POST',
+    body: { qty },
+  });
+}
+
+export async function markNotificationRead(notif_id: string) {
+  return api(`/api/villager/notifications/${notif_id}/read`, { method: 'POST' });
+}
+
+export async function fetchPendingVerifications() {
+  return api<PendingVerificationItem[]>('/api/verification/pending');
+}
+
+export async function decideVerification(
+  family_id: string | number,
+  action: 'approve' | 'reject' | 'request-correction',
+  notes: string
+) {
+  return api<FamilySummary>(`/api/verification/${family_id}/${action}`, {
+    method: 'POST',
+    body: { notes, method: 'CAPTAIN_REVIEW' },
+  });
+}

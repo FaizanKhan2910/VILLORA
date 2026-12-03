@@ -1,0 +1,280 @@
+import { useCallback, useEffect, useState } from 'react';
+import { ArrowLeft, Search, ShoppingBag } from 'lucide-react';
+import { LANGUAGE_OPTIONS, type AppLanguage } from '../data/i18n';
+import {
+  fetchCatalogCategories,
+  fetchCatalogProducts,
+  type CatalogCategory,
+  type CatalogProduct,
+} from '../lib/catalogApi';
+import '../styles/villager.css';
+import '../styles/catalog.css';
+
+interface CatalogPageProps {
+  lang: AppLanguage;
+  onLangChange: (lang: AppLanguage) => void;
+  onNavigate: (to: string) => void;
+}
+
+const CATEGORY_EMOJI: Record<string, string> = {
+  'Milk and dairy': '🥛',
+  'Rice and grains': '🌾',
+  'Cooking oil': '🌻',
+  Pulses: '🫘',
+  Vegetables: '🍅',
+  'Daily essentials': '🧂',
+  'Other available village products': '🌱',
+};
+
+const CATALOG_COPY: Record<
+  AppLanguage,
+  {
+    title: string;
+    subtitle: string;
+    searchPlaceholder: string;
+    allCategories: string;
+    startingAt: string;
+    activePools: string;
+    viewProduct: string;
+    loading: string;
+    empty: string;
+    backDashboard: string;
+  }
+> = {
+  en: {
+    title: 'Village Product Catalog',
+    subtitle: 'Select a product, pick your preferred brand, and join its separate community pool.',
+    searchPlaceholder: 'Search milk, rice, oil, brand...',
+    allCategories: 'All',
+    startingAt: 'Local shop from',
+    activePools: 'active pool(s)',
+    viewProduct: 'Select Brand',
+    loading: 'Loading village catalog...',
+    empty: 'No matching products available for your village cluster.',
+    backDashboard: 'Dashboard',
+  },
+  kn: {
+    title: 'ಗ್ರಾಮದ ವಸ್ತುಗಳ ಪಟ್ಟಿ',
+    subtitle: 'ವಸ್ತುವನ್ನು ಆಯ್ಕೆಮಾಡಿ, ನಿಮ್ಮ ನೆಚ್ಚಿನ ಬ್ರ್ಯಾಂಡ್ ಆರಿಸಿ ಮತ್ತು ಅದರ ಪ್ರತ್ಯೇಕ ಗುಂಪಿಗೆ ಸೇರಿ.',
+    searchPlaceholder: 'ಹಾಲು, ಅಕ್ಕಿ, ಎಣ್ಣೆ, ಬ್ರ್ಯಾಂಡ್ ಹುಡುಕಿ...',
+    allCategories: 'ಎಲ್ಲಾ',
+    startingAt: 'ಅಂಗಡಿ ಬೆಲೆ',
+    activePools: 'ಸಕ್ರಿಯ ಗುಂಪುಗಳು',
+    viewProduct: 'ಬ್ರ್ಯಾಂಡ್ ಆಯ್ಕೆಮಾಡಿ',
+    loading: 'ಪಟ್ಟಿ ಲೋಡ್ ಆಗುತ್ತಿದೆ...',
+    empty: 'ನಿಮ್ಮ ಗ್ರಾಮ ಗುಂಪಿಗೆ ಯಾವುದೇ ವಸ್ತುಗಳು ಕಂಡುಬಂದಿಲ್ಲ.',
+    backDashboard: 'ಡ್ಯಾಶ್‌ಬೋರ್ಡ್',
+  },
+  te: {
+    title: 'గ్రామ ఉత్పత్తుల జాబితా',
+    subtitle: 'ఉత్పత్తిని ఎంచుకోండి, మీ బ్రాండ్‌ను ఎంచుకుని దాని ప్రత్యేక పూల్‌లో చేరండి.',
+    searchPlaceholder: 'పాలు, బియ్యం, నూనె, బ్రాండ్ వెతకండి...',
+    allCategories: 'అన్నీ',
+    startingAt: 'దుకాణం ధర',
+    activePools: 'యాక్టివ్ పూల్స్',
+    viewProduct: 'బ్రాండ్ ఎంచుకోండి',
+    loading: 'జాబితా లోడ్ అవుతోంది...',
+    empty: 'మీ క్లస్టర్‌కు ఉత్పత్తులు కనుగొనబడలేదు.',
+    backDashboard: 'డ్యాష్‌బోర్డ్',
+  },
+  hi: {
+    title: 'गाँव उत्पाद सूची',
+    subtitle: 'उत्पाद चुनें, अपना पसंदीदा ब्रांड चुनें और उसके अलग समूह से जुड़ें।',
+    searchPlaceholder: 'दूध, चावल, तेल, ब्रांड खोजें...',
+    allCategories: 'सभी',
+    startingAt: 'दुकान मूल्य',
+    activePools: 'सक्रिय पूल',
+    viewProduct: 'ब्रांड चुनें',
+    loading: 'सूची लोड हो रही है...',
+    empty: 'आपके गाँव क्लस्टर के लिए कोई उत्पाद नहीं मिला।',
+    backDashboard: 'डैशबोर्ड',
+  },
+};
+
+export function CatalogPage({ lang, onLangChange, onNavigate }: CatalogPageProps) {
+  const t = CATALOG_COPY[lang] ?? CATALOG_COPY.en;
+  const [categories, setCategories] = useState<CatalogCategory[]>([]);
+  const [products, setProducts] = useState<CatalogProduct[]>([]);
+  const [villageName, setVillageName] = useState<string | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadCatalog = useCallback(async (cat: string, q: string) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [cats, prodRes] = await Promise.all([
+        fetchCatalogCategories(),
+        fetchCatalogProducts({ category: cat, q }),
+      ]);
+      setCategories(cats);
+      setProducts(prodRes.products);
+      setVillageName(prodRes.village_name);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load catalog');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadCatalog(selectedCategory, searchQuery);
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [loadCatalog, selectedCategory, searchQuery]);
+
+  return (
+    <div className="hs-shell">
+      <header className="hs-topbar">
+        <button type="button" className="hs-brand" onClick={() => onNavigate('/dashboard')}>
+          <ArrowLeft size={18} />
+          <span>{t.backDashboard}</span>
+        </button>
+        <div className="hs-topbar-actions">
+          <select
+            aria-label="Language"
+            className="hs-lang-select"
+            value={lang}
+            onChange={(e) => onLangChange(e.target.value as AppLanguage)}
+          >
+            {LANGUAGE_OPTIONS.map((opt) => (
+              <option key={opt.code} value={opt.code}>
+                {opt.nativeName}
+              </option>
+            ))}
+          </select>
+        </div>
+      </header>
+
+      <main className="hs-container">
+        <section className="hs-card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <div>
+              <h1 className="hs-title">{t.title}</h1>
+              <p className="hs-subtitle" style={{ marginBottom: 0 }}>{t.subtitle}</p>
+            </div>
+            {villageName && <span className="hs-badge hs-badge-verified">{villageName}</span>}
+          </div>
+
+          <div style={{ marginTop: 14, position: 'relative' }}>
+            <Search
+              size={18}
+              style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: '#6b5c4c' }}
+            />
+            <input
+              type="search"
+              className="hs-input"
+              style={{ paddingLeft: 38 }}
+              placeholder={t.searchPlaceholder}
+              aria-label={t.searchPlaceholder}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </div>
+        </section>
+
+        {/* Category Filter Pills */}
+        <div className="hs-cat-pills" role="tablist" aria-label="Product categories">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={selectedCategory === 'All'}
+            className={`hs-cat-pill ${selectedCategory === 'All' ? 'active' : ''}`}
+            onClick={() => setSelectedCategory('All')}
+          >
+            {t.allCategories}
+          </button>
+          {categories.map((cat) => (
+            <button
+              key={cat.name}
+              type="button"
+              role="tab"
+              aria-selected={selectedCategory === cat.name}
+              className={`hs-cat-pill ${selectedCategory === cat.name ? 'active' : ''}`}
+              onClick={() => setSelectedCategory(cat.name)}
+            >
+              {cat.name} ({cat.count})
+            </button>
+          ))}
+        </div>
+
+        {error && (
+          <div className="hs-alert hs-alert-error">
+            <div>{error}</div>
+            <button
+              type="button"
+              className="hs-btn hs-btn-secondary hs-btn-sm"
+              style={{ marginTop: 8 }}
+              onClick={() => void loadCatalog(selectedCategory, searchQuery)}
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
+        {loading ? (
+          <div className="hs-card">{t.loading}</div>
+        ) : products.length === 0 ? (
+          <div className="hs-card">{t.empty}</div>
+        ) : (
+          <section className="hs-catalog-grid" aria-label="Catalog products">
+            {products.map((prod) => {
+              const displayName = lang === 'kn' && prod.name_kn ? prod.name_kn : prod.name_en;
+              const thumbEmoji = CATEGORY_EMOJI[prod.category] ?? '🧺';
+              return (
+                <article key={prod.product_key} className="hs-product-card">
+                  <div>
+                    <div className="hs-product-thumb">
+                      {prod.images && prod.images.length > 0 ? (
+                        <img src={prod.images[0]} alt={displayName} />
+                      ) : (
+                        <span aria-hidden="true">{thumbEmoji}</span>
+                      )}
+                    </div>
+                    <div style={{ marginTop: 10 }}>
+                      <span className="hs-badge hs-badge-pending" style={{ fontSize: '0.72rem' }}>
+                        {prod.category}
+                      </span>
+                      <h2 className="hs-title" style={{ fontSize: '1.1rem', marginTop: 6, marginBottom: 4 }}>
+                        {displayName}
+                      </h2>
+                      <div style={{ fontSize: '0.88rem', color: '#52473a' }}>
+                        {t.startingAt}: <strong>₹{prod.starting_price}/{prod.unit}</strong>
+                      </div>
+                      {prod.active_pools_count > 0 && (
+                        <div style={{ fontSize: '0.82rem', color: '#266b46', marginTop: 2, fontWeight: 600 }}>
+                          {prod.active_pools_count} {t.activePools}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="hs-brand-chips" style={{ marginTop: 10 }}>
+                      {prod.brands.map((b) => (
+                        <span key={String(b.product_id)} className="hs-brand-chip">
+                          {b.brand} · ₹{b.shop_price}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="hs-btn hs-btn-primary"
+                    style={{ width: '100%' }}
+                    onClick={() => onNavigate(`/catalog/${encodeURIComponent(prod.product_key)}`)}
+                  >
+                    <ShoppingBag size={16} />
+                    <span>{t.viewProduct}</span>
+                  </button>
+                </article>
+              );
+            })}
+          </section>
+        )}
+      </main>
+    </div>
+  );
+}
