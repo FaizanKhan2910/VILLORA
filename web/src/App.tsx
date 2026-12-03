@@ -10,6 +10,7 @@ import { navigate, useRoute } from './lib/router';
 import type { AppLanguage } from './data/i18n';
 import { CatalogPage } from './pages/CatalogPage';
 import { LandingPage } from './pages/LandingPage';
+import { BabajiAssistant } from './components/babaji/BabajiAssistant';
 import { PoolPage } from './pages/PoolPage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
 import { RegisterPage } from './pages/RegisterPage';
@@ -157,8 +158,18 @@ export function App() {
     }
   }, [authenticated, isProtectedRoute, legacyPool, pathname, route.name]);
 
+  const authUser = getAuthUser();
+  const currentProductContext =
+    route.name === 'product'
+      ? {
+          name_en: route.productKey.replace(/[_-]+/g, ' '),
+        }
+      : null;
+
+  let pageContent: React.ReactNode;
+
   if (isProtectedRoute && !authenticated) {
-    return (
+    pageContent = (
       <RegisterPage
         initialMode="login"
         lang={appLang}
@@ -166,10 +177,8 @@ export function App() {
         onNavigate={goTo}
       />
     );
-  }
-
-  if (route.name === 'register') {
-    return (
+  } else if (route.name === 'register') {
+    pageContent = (
       <RegisterPage
         initialMode={route.mode}
         lang={appLang}
@@ -177,40 +186,21 @@ export function App() {
         onNavigate={goTo}
       />
     );
-  }
-
-  if (route.name === 'dashboard') {
+  } else if (route.name === 'dashboard') {
     const currentUser = getAuthUser();
     const roleCat = getUserRoleCategory(currentUser);
     if (roleCat === 'supplier') {
-      return (
+      pageContent = (
         <SupplierDashboardPage
           lang={appLang}
           onLangChange={handleAppLangChange}
           onNavigate={goTo}
         />
       );
-    }
-    if (roleCat === 'leader') {
-      return <VerifierDashboardPage lang={appLang} onNavigate={goTo} />;
-    }
-    return (
-      <VillagerDashboardPage
-        lang={appLang}
-        onLangChange={handleAppLangChange}
-        onNavigate={goTo}
-      />
-    );
-  }
-
-  if (route.name === 'supplier') {
-    const currentUser = getAuthUser();
-    const roleCat = getUserRoleCategory(currentUser);
-    if (currentUser && roleCat === 'leader') {
-      return <VerifierDashboardPage lang={appLang} onNavigate={goTo} />;
-    }
-    if (currentUser && roleCat === 'member') {
-      return (
+    } else if (roleCat === 'leader') {
+      pageContent = <VerifierDashboardPage lang={appLang} onNavigate={goTo} />;
+    } else {
+      pageContent = (
         <VillagerDashboardPage
           lang={appLang}
           onLangChange={handleAppLangChange}
@@ -218,27 +208,38 @@ export function App() {
         />
       );
     }
-    return (
-      <SupplierDashboardPage
-        lang={appLang}
-        onLangChange={handleAppLangChange}
-        onNavigate={goTo}
-      />
-    );
-  }
-
-  if (route.name === 'catalog') {
-    return (
+  } else if (route.name === 'supplier') {
+    const currentUser = getAuthUser();
+    const roleCat = getUserRoleCategory(currentUser);
+    if (currentUser && roleCat === 'leader') {
+      pageContent = <VerifierDashboardPage lang={appLang} onNavigate={goTo} />;
+    } else if (currentUser && roleCat === 'member') {
+      pageContent = (
+        <VillagerDashboardPage
+          lang={appLang}
+          onLangChange={handleAppLangChange}
+          onNavigate={goTo}
+        />
+      );
+    } else {
+      pageContent = (
+        <SupplierDashboardPage
+          lang={appLang}
+          onLangChange={handleAppLangChange}
+          onNavigate={goTo}
+        />
+      );
+    }
+  } else if (route.name === 'catalog') {
+    pageContent = (
       <CatalogPage
         lang={appLang}
         onLangChange={handleAppLangChange}
         onNavigate={goTo}
       />
     );
-  }
-
-  if (route.name === 'product') {
-    return (
+  } else if (route.name === 'product') {
+    pageContent = (
       <ProductDetailPage
         productKey={route.productKey}
         lang={appLang}
@@ -246,14 +247,10 @@ export function App() {
         onNavigate={goTo}
       />
     );
-  }
-
-  if (route.name === 'verifier') {
-    return <VerifierDashboardPage lang={appLang} onNavigate={goTo} />;
-  }
-
-  if (route.name === 'pool' || legacyPool) {
-    return (
+  } else if (route.name === 'verifier') {
+    pageContent = <VerifierDashboardPage lang={appLang} onNavigate={goTo} />;
+  } else if (route.name === 'pool' || legacyPool) {
+    pageContent = (
       <PoolPage
         poolId={route.name === 'pool' ? route.poolId : 1}
         lang={lang}
@@ -269,22 +266,36 @@ export function App() {
         }}
       />
     );
+  } else {
+    pageContent = (
+      <LandingPage
+        lang={lang}
+        onLangChange={handleSceneLangChange}
+        onOpenPool={(poolId = 1) => {
+          const target = `/pool/${poolId}`;
+          if (!hasAuthToken()) {
+            setPostAuthRedirect(target);
+            goTo('/login');
+            return;
+          }
+          goTo(target);
+        }}
+      />
+    );
   }
 
   return (
-    <LandingPage
-      lang={lang}
-      onLangChange={handleSceneLangChange}
-      onOpenPool={(poolId = 1) => {
-        const target = `/pool/${poolId}`;
-        if (!hasAuthToken()) {
-          setPostAuthRedirect(target);
-          goTo('/login');
-          return;
-        }
-        goTo(target);
-      }}
-    />
+    <>
+      {pageContent}
+      <BabajiAssistant
+        appLang={appLang}
+        routeName={route.name}
+        villageName={authUser?.village_name ?? 'Chinnapura'}
+        currentProduct={currentProductContext}
+        isAuthenticated={authenticated}
+        onNavigate={goTo}
+      />
+    </>
   );
 }
 

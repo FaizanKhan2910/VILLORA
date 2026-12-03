@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ArrowRight,
   Bell,
   Check,
+  ChevronRight,
+  Globe,
   Home,
   LogOut,
   MapPin,
@@ -10,6 +13,7 @@ import {
   PiggyBank,
   ShieldCheck,
   ShoppingBag,
+  Store,
   Users,
   Wallet,
   X,
@@ -177,388 +181,506 @@ export function VillagerDashboardPage({ lang, onLangChange, onNavigate, accessNo
   const unreadCount = notifications.filter((n) => !n.is_read).length;
   const isVerifier = user.role === 'CAPTAIN' || user.role === 'ADMIN' || ((user.role === 'SHG' || user.role === 'GRAM_SEVAK') && user.is_authorized_verifier);
   const villageDisplay = village?.name ?? user.village_name ?? 'Your Village';
+  const activeTabLabel =
+    tab === 'orders'
+      ? t.myOrders
+      : tab === 'wallet'
+      ? 'Wallet'
+      : tab === 'savings'
+      ? t.mySavings
+      : tab === 'family'
+      ? t.familyDetails
+      : t.notifications;
 
   return (
-    <div className="hs-shell">
-      <header className="hs-topbar">
-        <button type="button" className="hs-brand" onClick={() => onNavigate('/')}>
-          <span>{t.brandTitle}</span>
-        </button>
-        <div className="hs-topbar-actions">
-          <select
-            aria-label="Language"
-            className="hs-lang-select"
-            value={lang}
-            onChange={(e) => handleLanguageSelect(e.target.value as AppLanguage)}
-          >
-            {LANGUAGE_OPTIONS.map((opt) => (
-              <option key={opt.code} value={opt.code}>{opt.nativeName}</option>
-            ))}
-          </select>
-          {isVerifier && (
-            <button type="button" className="hs-btn hs-btn-secondary hs-btn-sm" onClick={() => onNavigate('/verifier')}>
-              <ShieldCheck size={16} />
-            </button>
-          )}
-          <button type="button" className="hs-btn hs-btn-secondary hs-btn-sm" onClick={() => setTab('notifications')} aria-label="Notifications">
-            <Bell size={16} />
-            {unreadCount > 0 && <span>{unreadCount}</span>}
-          </button>
-          <button
-            type="button"
-            className="hs-btn hs-btn-secondary hs-btn-sm"
-            onClick={async () => {
-              await logoutSession();
-              onNavigate('/login');
-            }}
-            aria-label={t.logout}
-          >
-            <LogOut size={16} />
-          </button>
-        </div>
-      </header>
-
-      <main className="hs-container">
-        {/* Greeting + Verification Status */}
-        <section className="hs-card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-            <div>
-              <h1 className="hs-title">Namaste, {user.name}</h1>
-              <div style={{ fontSize: '0.92rem', color: '#52473a' }}>
-                {family ? `${family.family_name} • ` : ''}
-                {village?.name ?? user.village_name ?? ''}
-              </div>
-            </div>
-            <span
-              className={`hs-badge ${
-                state === 'FAMILY_VERIFIED'
-                  ? 'hs-badge-verified'
-                  : state === 'FAMILY_REJECTED' || state === 'FAMILY_SUSPENDED'
-                  ? 'hs-badge-rejected'
-                  : 'hs-badge-pending'
-              }`}
-            >
-              {family?.verification_status ?? state}
+    <div className="vd-shell">
+      {/* Left Dark-Green Sidebar */}
+      <aside className="vd-sidebar" aria-label="Marketplace navigation">
+        <div>
+          <button type="button" className="vd-brand-btn" onClick={() => onNavigate('/')}>
+            <span className="vd-brand-icon">
+              <Store size={17} />
             </span>
-          </div>
-        </section>
-
-        {/* State-specific banners */}
-        {state === 'PROFILE_INCOMPLETE' && (
-          <div className="hs-alert hs-alert-warn">
-            <strong>Registration incomplete.</strong> Complete your village, household, and family setup to join pools.
-            <div style={{ marginTop: 10 }}>
-              <button type="button" className="hs-btn hs-btn-primary hs-btn-sm" onClick={() => onNavigate('/register')}>
-                Resume Registration
-              </button>
-            </div>
-          </div>
-        )}
-
-        {state === 'FAMILY_PENDING' && (
-          <div className="hs-alert hs-alert-warn">
-            <strong>{t.pendingBanner}</strong>
-            <div>Family Code: <strong>{family?.family_code}</strong>. You can browse active village pools while your captain verifies your family.</div>
-          </div>
-        )}
-
-        {state === 'FAMILY_NEEDS_CORRECTION' && (
-          <div className="hs-alert hs-alert-warn">
-            <strong>Correction requested:</strong> {family?.verification_notes || 'Please review your family details.'}
-          </div>
-        )}
-
-        {(state === 'FAMILY_REJECTED' || state === 'FAMILY_SUSPENDED') && (
-          <div className="hs-alert hs-alert-error">
-            <strong>Account restricted ({state}):</strong> {family?.verification_notes || 'Please contact your village captain or SHG coordinator.'}
-          </div>
-        )}
-
-        {accessNotice && <div className="hs-alert hs-alert-warn" role="status" data-testid="role-guard-notice">{accessNotice}</div>}
-        {error && <div className="hs-alert hs-alert-error">{error}</div>}
-        {voiceNote && <div className="hs-alert hs-alert-info">{voiceNote}</div>}
-
-        {/* Household Wallet Summary Strip */}
-        {wallet && (
-          <section className="hs-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', background: '#f0fdf4', borderColor: '#bbf7d0' }}>
-            <div>
-              <div style={{ fontSize: '0.8rem', color: '#166534', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 5 }}>
-                <Wallet size={14} /> HOUSEHOLD WALLET
-              </div>
-              <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginTop: 4, fontSize: '0.92rem' }}>
-                <span>Available: <strong style={{ color: '#15803d' }}>₹{wallet.available_balance.toFixed(2)}</strong></span>
-                <span>Reserved: <strong style={{ color: '#b45309' }}>₹{wallet.reserved_balance.toFixed(2)}</strong></span>
-                <span>Total: <strong>₹{wallet.total_balance.toFixed(2)}</strong></span>
-              </div>
-            </div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button
-                type="button"
-                className="hs-btn hs-btn-secondary hs-btn-sm"
-                onClick={() => setTab('wallet')}
-              >
-                Wallet History
-              </button>
-              <button
-                type="button"
-                className="hs-btn hs-btn-primary hs-btn-sm"
-                onClick={() => {
-                  setTab('wallet');
-                  setShowAddMoney(true);
-                }}
-              >
-                + Add Money
-              </button>
-            </div>
-          </section>
-        )}
-
-        {/* Village Pool Entry Card */}
-        <section className="hs-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.85rem', color: '#266b46', fontWeight: 700 }}>
-              <MapPin size={15} />
-              <span>{villageDisplay}</span>
-            </div>
-            <h2 className="hs-title" style={{ fontSize: '1.08rem', margin: '4px 0 2px' }}>
-              Buy Together &amp; Save
-            </h2>
-            <p className="hs-subtitle" style={{ margin: 0 }}>
-              Browse your village catalog, select a product and brand, and join its live pool.
-            </p>
-          </div>
-          <button type="button" className="hs-btn hs-btn-primary" onClick={() => onNavigate('/catalog')}>
-            <ShoppingBag size={18} />
-            <span>Join Live Pool</span>
+            <span className="vd-brand-text">{t.brandTitle}</span>
           </button>
-        </section>
 
-        {/* Quick Actions */}
-        <section className="hs-quick-grid" aria-label="Quick actions">
-          <button type="button" className="hs-quick-btn" onClick={() => onNavigate('/catalog')}>
-            <ShoppingBag size={22} />
-            <span>Join Live Pool</span>
-          </button>
-          <button type="button" className={`hs-quick-btn ${tab === 'orders' ? 'active' : ''}`} onClick={() => setTab('orders')}>
-            <Package size={22} />
-            <span>{t.myOrders}</span>
-          </button>
-          <button type="button" className={`hs-quick-btn ${tab === 'wallet' ? 'active' : ''}`} onClick={() => setTab('wallet')}>
-            <Wallet size={22} />
-            <span>Wallet</span>
-          </button>
-          <button type="button" className={`hs-quick-btn ${tab === 'savings' ? 'active' : ''}`} onClick={() => setTab('savings')}>
-            <PiggyBank size={22} />
-            <span>{t.mySavings}</span>
-          </button>
-          <button type="button" className={`hs-quick-btn ${tab === 'family' ? 'active' : ''}`} onClick={() => setTab('family')}>
-            <Users size={22} />
-            <span>{t.familyDetails}</span>
-          </button>
-          <button type="button" className="hs-quick-btn" onClick={handleVoiceOrder}>
-            <Mic size={22} />
+          <div className="vd-nav-label">Marketplace</div>
+          <nav className="vd-nav-list">
+            <button type="button" className="vd-nav-item" onClick={() => onNavigate('/catalog')}>
+              <span className="vd-nav-item-left">
+                <ShoppingBag size={16} />
+                <span>Join Live Pool</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              className={`vd-nav-item ${tab === 'orders' ? 'active' : ''}`}
+              onClick={() => setTab('orders')}
+            >
+              <span className="vd-nav-item-left">
+                <Package size={16} />
+                <span>{t.myOrders}</span>
+              </span>
+              {tab === 'orders' && <ChevronRight size={14} />}
+            </button>
+            <button
+              type="button"
+              className={`vd-nav-item ${tab === 'wallet' ? 'active' : ''}`}
+              onClick={() => setTab('wallet')}
+            >
+              <span className="vd-nav-item-left">
+                <Wallet size={16} />
+                <span>Wallet</span>
+              </span>
+              {tab === 'wallet' && <ChevronRight size={14} />}
+            </button>
+            <button
+              type="button"
+              className={`vd-nav-item ${tab === 'savings' ? 'active' : ''}`}
+              onClick={() => setTab('savings')}
+            >
+              <span className="vd-nav-item-left">
+                <PiggyBank size={16} />
+                <span>{t.mySavings}</span>
+              </span>
+              {tab === 'savings' && <ChevronRight size={14} />}
+            </button>
+            <button
+              type="button"
+              className={`vd-nav-item ${tab === 'family' ? 'active' : ''}`}
+              onClick={() => setTab('family')}
+            >
+              <span className="vd-nav-item-left">
+                <Users size={16} />
+                <span>{t.familyDetails}</span>
+              </span>
+              {tab === 'family' && <ChevronRight size={14} />}
+            </button>
+          </nav>
+        </div>
+
+        <div className="vd-sidebar-voice">
+          <button type="button" className="vd-voice-btn" onClick={handleVoiceOrder}>
+            <Mic size={15} />
             <span>{t.voiceOrder}</span>
           </button>
-        </section>
+        </div>
+      </aside>
 
-        {/* Tab: My Orders & Pickup */}
-        {tab === 'orders' && (
-          <div>
-            <h2 className="hs-title" style={{ fontSize: '1.1rem', marginBottom: 10 }}>{t.myOrders}</h2>
-            {orders.length === 0 ? (
-              <div className="hs-card">
-                <p style={{ margin: '0 0 12px' }}>No orders yet. Browse the catalog to join a live pool in {villageDisplay}.</p>
-                <button type="button" className="hs-btn hs-btn-primary hs-btn-sm" onClick={() => onNavigate('/catalog')}>
-                  <ShoppingBag size={15} />
-                  <span>Join Live Pool</span>
+      {/* Main Content Area */}
+      <div className="vd-main">
+        <header className="vd-topbar">
+          <div className="vd-breadcrumb">
+            <span>Marketplace</span>
+            <ChevronRight size={13} />
+            <strong>{activeTabLabel}</strong>
+          </div>
+
+          <div className="vd-topbar-actions">
+            <div className="vd-lang-wrap">
+              <Globe size={14} />
+              <select
+                aria-label="Language"
+                className="vd-lang-select"
+                value={lang}
+                onChange={(e) => handleLanguageSelect(e.target.value as AppLanguage)}
+              >
+                {LANGUAGE_OPTIONS.map((opt) => (
+                  <option key={opt.code} value={opt.code}>{opt.nativeName}</option>
+                ))}
+              </select>
+            </div>
+            {isVerifier && (
+              <button
+                type="button"
+                className="vd-icon-btn"
+                onClick={() => onNavigate('/verifier')}
+                title="Verifier Dashboard"
+              >
+                <ShieldCheck size={16} />
+              </button>
+            )}
+            <button
+              type="button"
+              className="vd-icon-btn"
+              onClick={() => setTab('notifications')}
+              aria-label="Notifications"
+            >
+              <Bell size={15} />
+              {unreadCount > 0 && <span className="vd-notif-pill">{unreadCount}</span>}
+            </button>
+            <button
+              type="button"
+              className="vd-icon-btn"
+              onClick={async () => {
+                await logoutSession();
+                onNavigate('/login');
+              }}
+              aria-label={t.logout}
+              title={t.logout}
+            >
+              <LogOut size={15} />
+            </button>
+          </div>
+        </header>
+
+        <main className="vd-content">
+          {/* Household Overview Header */}
+          <section>
+            <div className="vd-hero-eyebrow">Household Overview</div>
+            <h1 className="vd-hero-title">Namaste, {user.name}</h1>
+            <div className="vd-hero-sub">
+              <span>
+                {family ? `${family.family_name} • ` : ''}
+                {villageDisplay}
+              </span>
+              <span
+                className={`vd-verified-pill ${
+                  state === 'FAMILY_VERIFIED'
+                    ? ''
+                    : state === 'FAMILY_REJECTED' || state === 'FAMILY_SUSPENDED'
+                    ? 'danger'
+                    : 'warn'
+                }`}
+              >
+                {state === 'FAMILY_VERIFIED' ? (
+                  <>
+                    <Check size={11} />
+                    <span>Verified</span>
+                  </>
+                ) : (
+                  family?.verification_status ?? state
+                )}
+              </span>
+            </div>
+          </section>
+
+          {/* State-specific banners */}
+          {state === 'PROFILE_INCOMPLETE' && (
+            <div className="hs-alert hs-alert-warn">
+              <strong>Registration incomplete.</strong> Complete your village, household, and family setup to join pools.
+              <div style={{ marginTop: 10 }}>
+                <button type="button" className="hs-btn hs-btn-primary hs-btn-sm" onClick={() => onNavigate('/register')}>
+                  Resume Registration
                 </button>
               </div>
-            ) : (
-              orders.map((o) => (
-                <article key={o.id} className="hs-card">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                    <strong>{o.product} ({o.brand})</strong>
-                    <span className="hs-badge hs-badge-verified">{o.status}</span>
+            </div>
+          )}
+
+          {state === 'FAMILY_PENDING' && (
+            <div className="hs-alert hs-alert-warn">
+              <strong>{t.pendingBanner}</strong>
+              <div>Family Code: <strong>{family?.family_code}</strong>. You can browse active village pools while your captain verifies your family.</div>
+            </div>
+          )}
+
+          {state === 'FAMILY_NEEDS_CORRECTION' && (
+            <div className="hs-alert hs-alert-warn">
+              <strong>Correction requested:</strong> {family?.verification_notes || 'Please review your family details.'}
+            </div>
+          )}
+
+          {(state === 'FAMILY_REJECTED' || state === 'FAMILY_SUSPENDED') && (
+            <div className="hs-alert hs-alert-error">
+              <strong>Account restricted ({state}):</strong> {family?.verification_notes || 'Please contact your village captain or SHG coordinator.'}
+            </div>
+          )}
+
+          {accessNotice && <div className="hs-alert hs-alert-warn" role="status" data-testid="role-guard-notice">{accessNotice}</div>}
+          {error && <div className="hs-alert hs-alert-error">{error}</div>}
+          {voiceNote && <div className="hs-alert hs-alert-info">{voiceNote}</div>}
+
+          {/* Two-Column Hero: Buy Together & Save Banner + Household Wallet */}
+          <section className="vd-top-grid">
+            <div className="vd-banner">
+              <div>
+                <div className="vd-banner-loc">
+                  <MapPin size={12} />
+                  <span>{villageDisplay}</span>
+                </div>
+                <h2 className="vd-banner-title">Buy Together &amp; Save</h2>
+                <p className="vd-banner-desc">
+                  Browse your village catalog, select a product and brand, and join its live pool.
+                </p>
+                <button type="button" className="vd-banner-cta" onClick={() => onNavigate('/catalog')}>
+                  <span>Join Live Pool</span>
+                  <ArrowRight size={15} />
+                </button>
+              </div>
+
+              <div className="vd-banner-art" aria-hidden="true">
+                <svg viewBox="0 0 140 130" fill="none" className="w-full h-full">
+                  <path d="M18 122 V62 C18 30 41 8 70 8 C99 8 122 30 122 62 V122 Z" fill="#D4A64A" opacity="0.88" />
+                  <ellipse cx="70" cy="60" rx="22" ry="18" fill="#1C4D36" />
+                  <path d="M52 58 C46 40 60 28 70 36 C80 28 94 40 88 58 Z" fill="#2A6E4D" />
+                  <circle cx="56" cy="64" r="10" fill="#D95E38" />
+                  <circle cx="72" cy="68" r="11" fill="#E37B35" />
+                  <rect x="82" y="38" width="16" height="34" rx="5" fill="#F2EFE4" />
+                  <rect x="85" y="34" width="10" height="5" rx="2" fill="#C9A24D" />
+                  <path d="M30 70 H110 L101 116 C100 120 96 122 92 122 H48 C44 122 40 120 39 116 Z" fill="#EFE4CC" />
+                  <path d="M27 66 H113 V74 H27 Z" rx="3" fill="#DECBA4" />
+                  <path d="M35 84 H105 M37 96 H103 M39 108 H101" stroke="#CBB68C" strokeWidth="2" />
+                  <path d="M50 74 V120 M70 74 V120 M90 74 V120" stroke="#CBB68C" strokeWidth="2" />
+                </svg>
+              </div>
+            </div>
+
+            <div className="vd-wallet-card">
+              <div className="vd-wallet-head">
+                <span className="vd-wallet-icon">
+                  <Wallet size={15} />
+                </span>
+                <span>Household wallet</span>
+              </div>
+
+              <div>
+                <div className="vd-wallet-label">Available balance</div>
+                <div className="vd-wallet-amount">
+                  ₹{(wallet?.available_balance ?? 0).toFixed(2)}
+                </div>
+              </div>
+
+              <div className="vd-wallet-meta">
+                <span>
+                  Reserved <strong className="reserved">₹{(wallet?.reserved_balance ?? 0).toFixed(2)}</strong>
+                </span>
+                <span>
+                  Total <strong className="total">₹{(wallet?.total_balance ?? 0).toFixed(2)}</strong>
+                </span>
+              </div>
+
+              <div className="vd-wallet-actions">
+                <button type="button" className="vd-btn-outline" onClick={() => setTab('wallet')}>
+                  Wallet History
+                </button>
+                <button
+                  type="button"
+                  className="vd-btn-solid"
+                  onClick={() => {
+                    setTab('wallet');
+                    setShowAddMoney(true);
+                  }}
+                >
+                  + Add Money
+                </button>
+              </div>
+            </div>
+          </section>
+
+          {/* Tab: My Orders & Pickup */}
+          {tab === 'orders' && (
+            <section>
+              <div className="vd-section-head">
+                <h2 className="vd-section-title">{t.myOrders}</h2>
+                <span className="vd-count-pill">{orders.length} orders</span>
+              </div>
+              {orders.length === 0 ? (
+                <div className="vd-empty-card">
+                  <div className="vd-empty-icon">
+                    <Package size={19} />
                   </div>
-                  <div style={{ fontSize: '0.9rem', marginTop: 6, color: '#453b2f' }}>
-                    Qty: <strong>{o.qty} {o.unit}</strong> • Hold: ₹{o.hold_amount}
-                    {o.final_unit_price ? ` • Final: ₹${o.final_unit_price}/${o.unit}` : ` • Expected: ₹${o.expected_unit_price}/${o.unit}`}
+                  <div className="vd-empty-title">No orders yet</div>
+                  <div className="vd-empty-desc">
+                    Browse the catalog to join a live pool in {villageDisplay}.
                   </div>
-                  <div style={{ fontSize: '0.85rem', marginTop: 4, color: '#52473a' }}>
-                    Payment: <strong>{o.payment_status}</strong>
-                    {o.refunded_amount > 0 && ` (Refunded ₹${o.refunded_amount})`}
-                    {o.pickup_location && ` • Pickup: ${o.pickup_location}`}
-                    {o.pickup_otp && (
-                      <span style={{ marginLeft: 8, padding: '2px 6px', background: '#fef3c7', color: '#92400e', borderRadius: 4, fontWeight: 700 }}>
-                        Pickup OTP: {o.pickup_otp}
-                      </span>
-                    )}
-                  </div>
-                  <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      className="hs-btn hs-btn-secondary hs-btn-sm"
-                      onClick={() => onNavigate(`/pool/${o.pool_id}/live`)}
-                    >
-                      Open Live Pool
-                    </button>
-                    {o.status === 'held' && !['CONFIRMED', 'IN_DELIVERY', 'COMPLETED', 'SETTLED'].includes(o.pool_state) && (
+                  <button type="button" className="vd-btn-outline" onClick={() => onNavigate('/catalog')}>
+                    Browse catalog →
+                  </button>
+                </div>
+              ) : (
+                orders.map((o) => (
+                  <article key={o.id} className="vd-card">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <strong>{o.product} ({o.brand})</strong>
+                      <span className="hs-badge hs-badge-verified">{o.status}</span>
+                    </div>
+                    <div style={{ fontSize: '0.9rem', marginTop: 6, color: '#453b2f' }}>
+                      Qty: <strong>{o.qty} {o.unit}</strong> • Hold: ₹{o.hold_amount}
+                      {o.final_unit_price ? ` • Final: ₹${o.final_unit_price}/${o.unit}` : ` • Expected: ₹${o.expected_unit_price}/${o.unit}`}
+                    </div>
+                    <div style={{ fontSize: '0.85rem', marginTop: 4, color: '#52473a' }}>
+                      Payment: <strong>{o.payment_status}</strong>
+                      {o.refunded_amount > 0 && ` (Refunded ₹${o.refunded_amount})`}
+                      {o.pickup_location && ` • Pickup: ${o.pickup_location}`}
+                      {o.pickup_otp && (
+                        <span style={{ marginLeft: 8, padding: '2px 6px', background: '#fef3c7', color: '#92400e', borderRadius: 4, fontWeight: 700 }}>
+                          Pickup OTP: {o.pickup_otp}
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                       <button
                         type="button"
                         className="hs-btn hs-btn-secondary hs-btn-sm"
-                        style={{ color: '#b91c1c' }}
-                        onClick={async () => {
-                          try {
-                            await api(`/api/orders/${o.id}/cancel`, { method: 'POST' });
-                            await load();
-                          } catch (err) {
-                            setError(err instanceof Error ? err.message : 'Failed to cancel order');
-                          }
-                        }}
+                        onClick={() => onNavigate(`/pool/${o.pool_id}/live`)}
                       >
-                        Cancel &amp; Release Wallet
+                        Open Live Pool
                       </button>
-                    )}
-                  </div>
-                </article>
-              ))
-            )}
-          </div>
-        )}
+                      {o.status === 'held' && !['CONFIRMED', 'IN_DELIVERY', 'COMPLETED', 'SETTLED'].includes(o.pool_state) && (
+                        <button
+                          type="button"
+                          className="hs-btn hs-btn-secondary hs-btn-sm"
+                          style={{ color: '#b91c1c' }}
+                          onClick={async () => {
+                            try {
+                              await api(`/api/orders/${o.id}/cancel`, { method: 'POST' });
+                              await load();
+                            } catch (err) {
+                              setError(err instanceof Error ? err.message : 'Failed to cancel order');
+                            }
+                          }}
+                        >
+                          Cancel &amp; Release Wallet
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                ))
+              )}
+            </section>
+          )}
 
-        {/* Tab: Household Wallet */}
-        {tab === 'wallet' && (
-          <HouseholdWalletTab
-            wallet={wallet}
-            transactions={walletTxs}
-            txFilter={txFilter}
-            onFilterChange={(next) => {
-              setTxFilter(next);
-              void loadWalletOnly(next);
-            }}
-            onRefresh={async () => {
-              await loadWalletOnly(txFilter);
-            }}
-            showAddMoneyModal={showAddMoney}
-            onToggleAddMoneyModal={setShowAddMoney}
-          />
-        )}
+          {/* Tab: Household Wallet */}
+          {tab === 'wallet' && (
+            <HouseholdWalletTab
+              wallet={wallet}
+              transactions={walletTxs}
+              txFilter={txFilter}
+              onFilterChange={(next) => {
+                setTxFilter(next);
+                void loadWalletOnly(next);
+              }}
+              onRefresh={async () => {
+                await loadWalletOnly(txFilter);
+              }}
+              showAddMoneyModal={showAddMoney}
+              onToggleAddMoneyModal={setShowAddMoney}
+            />
+          )}
 
-        {/* Tab: My Savings */}
-        {tab === 'savings' && (
-          <div>
-            <h2 className="hs-title" style={{ fontSize: '1.1rem', marginBottom: 10 }}>{t.mySavings}</h2>
-            <div className="hs-card">
-              <div className="hs-price-row">
-                <div>
-                  <span className="hs-stat-label">{t.totalSavings}</span>
-                  <span className="hs-stat-val" style={{ color: '#266b46' }}>₹{savings.total_savings}</span>
-                </div>
-                <div>
-                  <span className="hs-stat-label">{t.monthlySavings}</span>
-                  <span className="hs-stat-val">₹{savings.monthly_savings}</span>
-                </div>
-                <div>
-                  <span className="hs-stat-label">{t.completedOrders}</span>
-                  <span className="hs-stat-val">{savings.completed_orders}</span>
-                </div>
+          {/* Tab: My Savings */}
+          {tab === 'savings' && (
+            <section>
+              <div className="vd-section-head">
+                <h2 className="vd-section-title">{t.mySavings}</h2>
               </div>
-              {savings.by_product.length === 0 ? (
-                <p style={{ fontSize: '0.9rem', color: '#52473a' }}>
-                  Savings are calculated automatically when pools are awarded and settled.
-                </p>
+              <div className="vd-card">
+                <div className="hs-price-row">
+                  <div>
+                    <span className="hs-stat-label">{t.totalSavings}</span>
+                    <span className="hs-stat-val" style={{ color: '#266b46' }}>₹{savings.total_savings}</span>
+                  </div>
+                  <div>
+                    <span className="hs-stat-label">{t.monthlySavings}</span>
+                    <span className="hs-stat-val">₹{savings.monthly_savings}</span>
+                  </div>
+                  <div>
+                    <span className="hs-stat-label">{t.completedOrders}</span>
+                    <span className="hs-stat-val">{savings.completed_orders}</span>
+                  </div>
+                </div>
+                {savings.by_product.length === 0 ? (
+                  <p style={{ fontSize: '0.9rem', color: '#52473a' }}>
+                    Savings are calculated automatically when pools are awarded and settled.
+                  </p>
+                ) : (
+                  savings.by_product.map((row) => (
+                    <div key={`${row.product}-${row.brand}`} style={{ padding: '8px 0', borderTop: '1px solid #ece3d2' }}>
+                      <strong>{row.product} ({row.brand})</strong> — Saved <strong>₹{row.saved}</strong> across {row.orders} order(s)
+                    </div>
+                  ))
+                )}
+              </div>
+            </section>
+          )}
+
+          {/* Tab: Family & Household Info */}
+          {tab === 'family' && (
+            <section>
+              <div className="vd-section-head">
+                <h2 className="vd-section-title">{t.familyDetails}</h2>
+              </div>
+              <div className="vd-card">
+                <p><strong>Family Name:</strong> {family?.family_name ?? '—'}</p>
+                <p><strong>Family Code:</strong> {family?.family_code ?? '—'}</p>
+                <p><strong>Members:</strong> {family?.member_count ?? 1}</p>
+                {family?.member_names && family.member_names.length > 0 && (
+                  <p><strong>Member Names:</strong> {family.member_names.join(', ')}</p>
+                )}
+                <p><strong>Verification Status:</strong> {family?.verification_status ?? state}</p>
+                <p><strong>Household Code:</strong> {household?.household_code ?? '—'}</p>
+                <p><strong>Village:</strong> {village?.name ?? household?.village ?? '—'}</p>
+              </div>
+
+              {pending_member_requests.length > 0 && family && (
+                <div className="vd-card">
+                  <h3 style={{ marginBottom: 10 }}>Pending Member Requests</h3>
+                  {pending_member_requests.map((req) => (
+                    <div key={req.id} className="hs-row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
+                      <div>
+                        <strong>{req.user_name ?? req.user_phone}</strong> ({req.relationship})
+                      </div>
+                      <div className="hs-row">
+                        <button
+                          type="button"
+                          className="hs-btn hs-btn-primary hs-btn-sm"
+                          onClick={async () => {
+                            await decideMemberRequest(family.id, req.id, true);
+                            load();
+                          }}
+                        >
+                          <Check size={16} />
+                        </button>
+                        <button
+                          type="button"
+                          className="hs-btn hs-btn-danger hs-btn-sm"
+                          onClick={async () => {
+                            await decideMemberRequest(family.id, req.id, false);
+                            load();
+                          }}
+                        >
+                          <X size={16} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Tab: Notifications */}
+          {tab === 'notifications' && (
+            <section>
+              <div className="vd-section-head">
+                <h2 className="vd-section-title">{t.notifications}</h2>
+              </div>
+              {notifications.length === 0 ? (
+                <div className="vd-card">No notifications yet.</div>
               ) : (
-                savings.by_product.map((row) => (
-                  <div key={`${row.product}-${row.brand}`} style={{ padding: '8px 0', borderTop: '1px solid #ece3d2' }}>
-                    <strong>{row.product} ({row.brand})</strong> — Saved <strong>₹{row.saved}</strong> across {row.orders} order(s)
+                notifications.map((n) => (
+                  <div
+                    key={n.id}
+                    className="vd-card"
+                    style={{ opacity: n.is_read ? 0.72 : 1, cursor: n.is_read ? 'default' : 'pointer' }}
+                    onClick={async () => {
+                      if (!n.is_read) {
+                        await markNotificationRead(n.id);
+                        load();
+                      }
+                    }}
+                  >
+                    <strong>{n.title}</strong>
+                    <p style={{ fontSize: '0.9rem', marginTop: 4 }}>{n.message}</p>
                   </div>
                 ))
               )}
-            </div>
-          </div>
-        )}
+            </section>
+          )}
+        </main>
+      </div>
 
-        {/* Tab: Family & Household Info */}
-        {tab === 'family' && (
-          <div>
-            <h2 className="hs-title" style={{ fontSize: '1.1rem', marginBottom: 10 }}>{t.familyDetails}</h2>
-            <div className="hs-card">
-              <p><strong>Family Name:</strong> {family?.family_name ?? '—'}</p>
-              <p><strong>Family Code:</strong> {family?.family_code ?? '—'}</p>
-              <p><strong>Members:</strong> {family?.member_count ?? 1}</p>
-              {family?.member_names && family.member_names.length > 0 && (
-                <p><strong>Member Names:</strong> {family.member_names.join(', ')}</p>
-              )}
-              <p><strong>Verification Status:</strong> {family?.verification_status ?? state}</p>
-              <p><strong>Household Code:</strong> {household?.household_code ?? '—'}</p>
-              <p><strong>Village:</strong> {village?.name ?? household?.village ?? '—'}</p>
-            </div>
-
-            {pending_member_requests.length > 0 && family && (
-              <div className="hs-card">
-                <h3 style={{ marginBottom: 10 }}>Pending Member Requests</h3>
-                {pending_member_requests.map((req) => (
-                  <div key={req.id} className="hs-row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
-                    <div>
-                      <strong>{req.user_name ?? req.user_phone}</strong> ({req.relationship})
-                    </div>
-                    <div className="hs-row">
-                      <button
-                        type="button"
-                        className="hs-btn hs-btn-primary hs-btn-sm"
-                        onClick={async () => {
-                          await decideMemberRequest(family.id, req.id, true);
-                          load();
-                        }}
-                      >
-                        <Check size={16} />
-                      </button>
-                      <button
-                        type="button"
-                        className="hs-btn hs-btn-danger hs-btn-sm"
-                        onClick={async () => {
-                          await decideMemberRequest(family.id, req.id, false);
-                          load();
-                        }}
-                      >
-                        <X size={16} />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Tab: Notifications */}
-        {tab === 'notifications' && (
-          <div>
-            <h2 className="hs-title" style={{ fontSize: '1.1rem', marginBottom: 10 }}>{t.notifications}</h2>
-            {notifications.length === 0 ? (
-              <div className="hs-card">No notifications yet.</div>
-            ) : (
-              notifications.map((n) => (
-                <div
-                  key={n.id}
-                  className="hs-card"
-                  style={{ opacity: n.is_read ? 0.72 : 1 }}
-                  onClick={async () => {
-                    if (!n.is_read) {
-                      await markNotificationRead(n.id);
-                      load();
-                    }
-                  }}
-                >
-                  <strong>{n.title}</strong>
-                  <p style={{ fontSize: '0.9rem', marginTop: 4 }}>{n.message}</p>
-                </div>
-              ))
-            )}
-          </div>
-        )}
-      </main>
-
+      {/* Mobile Bottom Navigation */}
       <nav className="hs-bottom-nav" aria-label="Villager navigation">
         <button type="button" className="hs-bottom-btn" onClick={() => onNavigate('/catalog')}>
           <ShoppingBag size={20} />

@@ -15,6 +15,8 @@ from .routes_onboarding import router as onboarding_router
 from .routes_shg import router as shg_router
 from .routes_supplier import router as supplier_router
 from .routes_wallet import router as wallet_router
+from .features.demand_capture.db.mongo_repo import MongoDemandRepository
+from .features.demand_capture.router import router as demand_router, set_repository
 from .services import scheduler as scheduler_svc
 from .services import supplier as supplier_svc
 
@@ -298,4 +300,6 @@ app.include_router(catalog_router)
 app.include_router(supplier_router)
 app.include_router(shg_router)
 app.include_router(wallet_router)
+set_repository(MongoDemandRepository())
+app.include_router(demand_router)
 app.include_router(ws.router)

@@ -5,3 +5,9 @@ pymongo>=4.6
 dnspython>=2.7
 certifi
 python-dotenv>=1.0
+groq>=0.13.0
+langchain-core>=0.3.0
+langchain-groq>=0.2.0
+gTTS>=2.5.4
+edge-tts>=7.0.0
+python-multipart>=0.0.12

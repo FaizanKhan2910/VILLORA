@@ -500,3 +500,568 @@
     padding: 14px;
   }
 }
+
+/* ============================================================
+   HALLI SANTHE — DESKTOP HOUSEHOLD DASHBOARD (.vd-*)
+   ============================================================ */
+.vd-shell {
+  display: flex;
+  min-height: 100dvh;
+  height: 100dvh;
+  overflow: hidden;
+  background: #f8f5ee;
+  color: #182920;
+  font-family: var(--font-body);
+}
+
+/* Left Dark-Green Sidebar */
+.vd-sidebar {
+  width: 224px;
+  flex-shrink: 0;
+  background: #162e23;
+  color: #f5f0e4;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 18px 14px 86px;
+  border-right: 1px solid rgba(214, 184, 117, 0.16);
+}
+
+.vd-brand-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px 18px;
+  background: none;
+  border: none;
+  color: #faf7f0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.vd-brand-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: #e2b857;
+  color: #162e23;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.vd-brand-text {
+  font-family: var(--font-display, Georgia, serif);
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.vd-nav-label {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(245, 240, 228, 0.48);
+  padding: 0 10px 8px;
+}
+
+.vd-nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vd-nav-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: rgba(245, 240, 228, 0.78);
+  font-size: 0.84rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+  text-align: left;
+}
+
+.vd-nav-item-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.vd-nav-item:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: #ffffff;
+}
+
+.vd-nav-item.active {
+  background: #244737;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.vd-sidebar-voice {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.vd-voice-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(214, 184, 117, 0.28);
+  background: rgba(255, 255, 255, 0.05);
+  color: #f5f0e4;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.vd-voice-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* Main Content Area */
+.vd-main {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.vd-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  background: rgba(248, 245, 238, 0.92);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid #e7dfd0;
+  padding: 12px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.vd-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: #6b6356;
+}
+
+.vd-breadcrumb strong {
+  color: #182920;
+  font-weight: 600;
+}
+
+.vd-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vd-lang-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #ffffff;
+  border: 1px solid #dfd6c6;
+  border-radius: 10px;
+  padding: 0 10px;
+  height: 36px;
+  color: #3a342c;
+}
+
+.vd-lang-select {
+  border: none;
+  background: transparent;
+  color: #182920;
+  font-size: 0.82rem;
+  font-weight: 500;
+  outline: none;
+  cursor: pointer;
+}
+
+.vd-icon-btn {
+  height: 36px;
+  min-width: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid #dfd6c6;
+  background: #ffffff;
+  color: #182920;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.vd-icon-btn:hover {
+  background: #f2ece0;
+}
+
+.vd-notif-pill {
+  background: #204d37;
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+/* Dashboard Body Container */
+.vd-content {
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 24px 28px 60px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.vd-hero-eyebrow {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #7c7365;
+  margin-bottom: 4px;
+}
+
+.vd-hero-title {
+  font-family: var(--font-display, Georgia, serif);
+  font-size: 1.95rem;
+  font-weight: 700;
+  color: #162920;
+  margin: 0 0 6px;
+  line-height: 1.15;
+}
+
+.vd-hero-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.86rem;
+  color: #655c4f;
+}
+
+.vd-verified-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: #e4f1e8;
+  color: #1e5c3a;
+  border: 1px solid #c5e2ce;
+}
+
+.vd-verified-pill.warn {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fde68a;
+}
+
+.vd-verified-pill.danger {
+  background: #fee2e2;
+  color: #991b1b;
+  border-color: #fecaca;
+}
+
+/* Top Two-Column Grid: Banner + Wallet */
+.vd-top-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(270px, 1fr);
+  gap: 18px;
+  align-items: stretch;
+}
+
+.vd-banner {
+  background: linear-gradient(135deg, #1b3b2c 0%, #142c21 100%);
+  color: #faf7f0;
+  border-radius: 16px;
+  padding: 24px 26px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  box-shadow: 0 8px 24px rgba(20, 44, 33, 0.14);
+}
+
+.vd-banner-loc {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #e2b857;
+  margin-bottom: 8px;
+}
+
+.vd-banner-title {
+  font-family: var(--font-display, Georgia, serif);
+  font-size: 1.48rem;
+  font-weight: 700;
+  color: #ffffff;
+  margin: 0 0 8px;
+}
+
+.vd-banner-desc {
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: rgba(250, 247, 240, 0.8);
+  margin: 0 0 18px;
+  max-width: 340px;
+}
+
+.vd-banner-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: 10px;
+  border: none;
+  background: #e2b857;
+  color: #162e23;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.vd-banner-cta:hover {
+  background: #ecc66c;
+  transform: translateY(-1px);
+}
+
+.vd-banner-art {
+  flex-shrink: 0;
+  width: 145px;
+  height: 130px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Household Wallet Card */
+.vd-wallet-card {
+  background: #ffffff;
+  border: 1px solid #e5ddd0;
+  border-radius: 16px;
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  box-shadow: 0 2px 10px rgba(24, 41, 32, 0.04);
+}
+
+.vd-wallet-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #182920;
+}
+
+.vd-wallet-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #e8f3ec;
+  color: #205c3d;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vd-wallet-label {
+  font-size: 0.74rem;
+  color: #7c7365;
+  margin-bottom: 2px;
+}
+
+.vd-wallet-amount {
+  font-size: 1.72rem;
+  font-weight: 700;
+  color: #162920;
+  letter-spacing: -0.02em;
+}
+
+.vd-wallet-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 10px;
+  border-top: 1px solid #efe9dd;
+  font-size: 0.76rem;
+  color: #6b6356;
+}
+
+.vd-wallet-meta strong.reserved {
+  color: #b45309;
+}
+
+.vd-wallet-meta strong.total {
+  color: #182920;
+}
+
+.vd-wallet-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.vd-btn-outline {
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid #d7cebe;
+  background: #ffffff;
+  color: #182920;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.vd-btn-outline:hover {
+  background: #f5f1e8;
+}
+
+.vd-btn-solid {
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: none;
+  background: #244c39;
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.vd-btn-solid:hover {
+  background: #1b3b2c;
+}
+
+/* Section Header & Cards */
+.vd-section-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.vd-section-title {
+  font-family: var(--font-display, Georgia, serif);
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: #162920;
+  margin: 0;
+}
+
+.vd-count-pill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #ebe4d6;
+  color: #4f483e;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.vd-empty-card {
+  background: #ffffff;
+  border: 1px solid #e5ddd0;
+  border-radius: 16px;
+  padding: 40px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.vd-empty-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: #eef4ef;
+  color: #26593e;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+
+.vd-empty-title {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: #182920;
+}
+
+.vd-empty-desc {
+  font-size: 0.82rem;
+  color: #6b6356;
+  margin-bottom: 8px;
+}
+
+.vd-card {
+  background: #ffffff;
+  border: 1px solid #e5ddd0;
+  border-radius: 14px;
+  padding: 18px 20px;
+  margin-bottom: 12px;
+  box-shadow: 0 2px 8px rgba(24, 41, 32, 0.03);
+}
+
+/* Mobile Responsive */
+@media (max-width: 840px) {
+  .vd-sidebar {
+    display: none;
+  }
+
+  .vd-main {
+    padding-bottom: 74px;
+  }
+
+  .vd-topbar {
+    padding: 10px 16px;
+  }
+
+  .vd-content {
+    padding: 16px 16px 28px;
+  }
+
+  .vd-top-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .vd-banner-art {
+    display: none;
+  }
+}
