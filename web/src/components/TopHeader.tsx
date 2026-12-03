@@ -159,7 +159,7 @@ export function TopHeader({
 
         <button
           type="button"
-          className="nav-item nav-hide-sm"
+          className="nav-item"
           onClick={onPoolAction}
         >
           <Users size={15} />

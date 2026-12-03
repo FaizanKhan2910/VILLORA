@@ -1,0 +1,63 @@
+import { useCallback, useEffect, useState } from 'react';
+
+const NAV_EVENT = 'villora:navigate';
+
+export type RouteMatch =
+  | { name: 'landing' }
+  | { name: 'pool'; poolId: number };
+
+export function parseRoute(pathname: string): RouteMatch {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  const poolMatch = /^\/pool\/(\d+)$/i.exec(clean);
+  if (poolMatch) {
+    const id = Number.parseInt(poolMatch[1], 10);
+    if (Number.isFinite(id) && id > 0) {
+      return { name: 'pool', poolId: id };
+    }
+  }
+  if (clean === '/pool') {
+    return { name: 'pool', poolId: 1 };
+  }
+  return { name: 'landing' };
+}
+
+export function navigate(to: string, replace = false): void {
+  const target = to.startsWith('/') ? to : `/${to}`;
+  if (window.location.pathname === target) {
+    return;
+  }
+  if (replace) {
+    window.history.replaceState({}, '', target);
+  } else {
+    window.history.pushState({}, '', target);
+  }
+  window.dispatchEvent(new CustomEvent(NAV_EVENT));
+}
+
+export function useRoute(): {
+  pathname: string;
+  route: RouteMatch;
+  goTo: (to: string) => void;
+} {
+  const [pathname, setPathname] = useState<string>(() => window.location.pathname || '/');
+
+  useEffect(() => {
+    const sync = () => setPathname(window.location.pathname || '/');
+    window.addEventListener('popstate', sync);
+    window.addEventListener(NAV_EVENT, sync);
+    return () => {
+      window.removeEventListener('popstate', sync);
+      window.removeEventListener(NAV_EVENT, sync);
+    };
+  }, []);
+
+  const goTo = useCallback((to: string) => {
+    navigate(to);
+  }, []);
+
+  return {
+    pathname,
+    route: parseRoute(pathname),
+    goTo,
+  };
+}
