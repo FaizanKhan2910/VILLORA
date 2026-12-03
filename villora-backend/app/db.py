@@ -168,6 +168,8 @@ def ensure_indexes(d: Database):
     # --- Pools ---
     d.pools.create_index([("village", ASCENDING), ("state", ASCENDING)], name="village_state")
     d.pools.create_index([("product_id", ASCENDING), ("cluster_id", ASCENDING), ("state", ASCENDING)], name="product_cluster_state")
+    d.pools.create_index([("supplier_id", ASCENDING), ("state", ASCENDING), ("created_at", DESCENDING)], name="supplier_state_created")
+    d.pools.create_index([("state", ASCENDING), ("decision_deadline", ASCENDING)], name="state_decision_deadline")
     d.pools.create_index(
         [("product_id", ASCENDING), ("brand", ASCENDING), ("cluster_id", ASCENDING)],
         unique=True,
@@ -175,6 +177,14 @@ def ensure_indexes(d: Database):
         name="uniq_open_pool_product_brand_cluster",
     )
     d.pools.create_index([("state", ASCENDING), ("closes_at", ASCENDING)], name="state_closes_at")
+
+    # --- Wallets & Wallet Transactions ---
+    d.wallets.create_index([("household_id", ASCENDING)], unique=True, name="uniq_wallet_household")
+    d.wallet_transactions.create_index([("idempotency_key", ASCENDING)], unique=True, name="uniq_wallet_tx_idempotency")
+    d.wallet_transactions.create_index([("household_id", ASCENDING), ("created_at", DESCENDING)], name="wallet_tx_hh_created")
+    d.wallet_transactions.create_index([("wallet_id", ASCENDING), ("type", ASCENDING), ("created_at", DESCENDING)], name="wallet_tx_type_created")
+    d.wallet_transactions.create_index([("order_id", ASCENDING)], name="wallet_tx_order")
+    d.wallet_transactions.create_index([("pool_id", ASCENDING)], name="wallet_tx_pool")
 
     # --- Orders (OrderLines) ---
     # Rule 1: a household (legacy) or family can hold at most one active order per pool.
@@ -262,6 +272,15 @@ def ensure_indexes(d: Database):
     d.verification_audit_logs.create_index([("action", ASCENDING), ("timestamp", DESCENDING)], name="audit_action_ts")
     d.verification_audit_logs.create_index([("village_id", ASCENDING), ("timestamp", DESCENDING)], name="audit_village_ts")
 
+    # --- SHG Groups, Members & Activity Logs ---
+    d.shg_groups.create_index([("shg_code", ASCENDING)], unique=True, name="uniq_shg_code")
+    d.shg_groups.create_index([("village_id", ASCENDING), ("is_active", ASCENDING)], name="shg_village_active")
+    d.shg_members.create_index([("shg_id", ASCENDING), ("status", ASCENDING)], name="shg_member_status")
+    d.shg_members.create_index([("shg_id", ASCENDING), ("phone", ASCENDING)], unique=True, name="uniq_shg_member_phone")
+    d.shg_activity_logs.create_index([("shg_id", ASCENDING), ("timestamp", DESCENDING)], name="shg_log_ts")
+    d.shg_activity_logs.create_index([("village_id", ASCENDING), ("timestamp", DESCENDING)], name="shg_log_village_ts")
+    d.shg_activity_logs.create_index([("action_type", ASCENDING), ("timestamp", DESCENDING)], name="shg_log_action_ts")
+
 
 def run_in_transaction(fn, *, require_txn: bool = False):
     """Execute `fn(session)` inside a MongoDB transaction when supported (replica set / Atlas).
@@ -294,8 +313,9 @@ def init(reset=False):
             "users", "clusters", "villages", "households", "families", "household_members",
             "products", "suppliers", "supplier_products", "supplier_assignments", "pools", "orders", "bids", "awards", "payments",
             "deliveries", "ledger", "notifications", "otp_challenges", "revoked_tokens",
+            "wallets", "wallet_transactions", "supplier_cancellations",
             "family_join_requests", "household_join_requests", "village_requests",
-            "verification_audit_logs",
+            "verification_audit_logs", "shg_groups", "shg_members", "shg_activity_logs",
         ):
             d.drop_collection(name)
     ensure_indexes(d)

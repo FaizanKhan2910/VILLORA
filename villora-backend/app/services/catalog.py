@@ -7,16 +7,22 @@ from typing import Any, Optional
 
 from bson import ObjectId
 from fastapi import HTTPException
+from pymongo.client_session import ClientSession
 from pymongo.database import Database
 from pymongo.errors import DuplicateKeyError
 
-from .. import auth, ledger
+from .. import auth, db, ledger
 from ..auction import next_tier, unit_price
-from ..models import OrderLineDoc, PaymentDoc, PaymentStatus, PaymentTx
+from ..models import OrderLineDoc, PaymentDoc, PaymentStatus, PaymentTx, rupees_to_paise
+from . import wallet as wallet_svc
 from .onboarding import compute_dashboard_state, find_user_family
 
-ACTIVE_POOL_STATES = ["open", "OPEN", "bidding", "BIDDING", "reveal", "REVEAL", "awarding", "AWARDING"]
-OPEN_POOL_STATES = ["open", "OPEN"]
+ACTIVE_POOL_STATES = [
+    "open", "OPEN", "target_reached", "TARGET_REACHED", "extended", "EXTENDED",
+    "awaiting_supplier", "AWAITING_SUPPLIER", "confirmed", "CONFIRMED",
+    "bidding", "BIDDING", "reveal", "REVEAL", "awarding", "AWARDING",
+]
+OPEN_POOL_STATES = ["open", "OPEN", "target_reached", "TARGET_REACHED", "extended", "EXTENDED"]
 MAX_ORDER_QTY = 500.0
 
 
@@ -383,8 +389,15 @@ def join_pool_for_verified_family(
         if p["cluster_id"] != ctx["cluster_id"]:
             raise HTTPException(403, "You cannot join a pool outside your village cluster")
 
-    if str(p.get("state", "")).lower() != "open":
+    if str(p.get("state", "")).upper() not in ("OPEN", "TARGET_REACHED", "EXTENDED"):
         raise HTTPException(409, "Pool is not open for orders")
+
+    now_dt = datetime.now(timezone.utc)
+    closes_at = p.get("closes_at")
+    if isinstance(closes_at, datetime):
+        c_aware = closes_at if closes_at.tzinfo else closes_at.replace(tzinfo=timezone.utc)
+        if now_dt >= c_aware:
+            raise HTTPException(409, "Pool collection deadline has expired")
 
     # Idempotency check: if this exact request was already processed, return the existing order
     if idempotency_key:
@@ -411,59 +424,139 @@ def join_pool_for_verified_family(
         raise HTTPException(422, "Invalid limit price for this pool")
 
     hold = round(float(qty) * effective_limit, 2)
-    order_model = OrderLineDoc(
-        pool_id=pid,
-        household_id=fam["household_id"],
-        family_id=fam["_id"],
-        user_id=user["_id"],
-        qty=float(qty),
-        unit=prod.get("unit"),
-        limit_price=effective_limit,
-        hold=hold,
-        charged=0.0,
-        refunded=0.0,
-    )
-    order_doc = order_model.to_mongo()
-    order_doc["created_at"] = time.time()
-    if idempotency_key:
-        order_doc["idempotency_key"] = idempotency_key
+    reserved_paise = rupees_to_paise(hold)
+    max_demand = p.get("maximum_demand")
 
-    try:
-        oid = d.orders.insert_one(order_doc).inserted_id
-    except DuplicateKeyError:
-        raise HTTPException(409, "Your family already has an active order in this pool")
+    def _txn(session: Optional[ClientSession]) -> dict[str, Any]:
+        # Re-verify pool state & maximum capacity inside transaction
+        fresh_pool = d.pools.find_one({"_id": pid}, session=session)
+        if not fresh_pool or str(fresh_pool.get("state", "")).upper() not in ("OPEN", "TARGET_REACHED", "EXTENDED"):
+            raise HTTPException(409, "Pool is not open for orders")
 
-    pay_model = PaymentDoc(
-        order_line_id=oid,
-        pool_id=pid,
-        household_id=fam["household_id"],
-        family_id=fam["_id"],
-        hold_amount=hold,
-        charged_amount=0.0,
-        refunded_amount=0.0,
-        status=PaymentStatus.HELD,
-        idempotency_key=idempotency_key,
-        transactions=[
-            PaymentTx(
-                event="hold_placed",
-                amount=hold,
-                idempotency_key=idempotency_key or f"hold-{oid}",
-                note="Simulated escrow hold for collective pool order",
+        if max_demand is not None:
+            agg = next(d.orders.aggregate([
+                {"$match": {"pool_id": pid, "status": {"$in": ["held", "confirmed", "in_delivery", "delivered", "completed", "charged"]}}},
+                {"$group": {"_id": None, "total": {"$sum": "$qty"}}},
+            ], session=session), None)
+            current_qty = float(agg["total"]) if agg else 0.0
+            if current_qty + float(qty) > float(max_demand):
+                remaining_cap = max(0.0, round(float(max_demand) - current_qty, 2))
+                raise HTTPException(
+                    409,
+                    f"Order exceeds pool maximum capacity ({max_demand}). Remaining capacity: {remaining_cap}.",
+                )
+
+        order_model = OrderLineDoc(
+            pool_id=pid,
+            household_id=fam["household_id"],
+            family_id=fam["_id"],
+            user_id=user["_id"],
+            qty=float(qty),
+            unit=prod.get("unit"),
+            limit_price=effective_limit,
+            hold=hold,
+            charged=0.0,
+            refunded=0.0,
+        )
+        order_doc = order_model.to_mongo()
+        order_doc["created_at"] = time.time()
+        order_doc["wallet_reserved"] = True
+        order_doc["reserved_paise"] = reserved_paise
+        if idempotency_key:
+            order_doc["idempotency_key"] = idempotency_key
+
+        # Pre-check available wallet balance BEFORE inserting order so non-transactional mocks never leave orphan orders
+        pre_wallet = wallet_svc.get_or_create_wallet(d, fam["household_id"], session=session)
+        pre_avail = int(pre_wallet.get("available_balance_paise", 0))
+        if pre_avail < reserved_paise:
+            shortfall_p = reserved_paise - pre_avail
+            raise HTTPException(
+                402,
+                detail={
+                    "code": "INSUFFICIENT_WALLET_BALANCE",
+                    "message": (
+                        f"Insufficient wallet balance. Required ₹{hold:.2f}, "
+                        f"available ₹{wallet_svc.paise_to_rupees(pre_avail):.2f}, "
+                        f"shortfall ₹{wallet_svc.paise_to_rupees(shortfall_p):.2f}."
+                    ),
+                    "required_amount": hold,
+                    "available_amount": wallet_svc.paise_to_rupees(pre_avail),
+                    "shortfall": wallet_svc.paise_to_rupees(shortfall_p),
+                },
             )
-        ],
-    )
-    pay_doc = pay_model.to_mongo()
-    try:
-        pay_id = d.payments.insert_one(pay_doc).inserted_id
-    except DuplicateKeyError:
-        existing_pay = d.payments.find_one({"order_line_id": oid})
-        pay_id = existing_pay["_id"] if existing_pay else None
+
+        try:
+            oid = d.orders.insert_one(order_doc, session=session).inserted_id
+        except DuplicateKeyError:
+            raise HTTPException(409, "Your family already has an active order in this pool")
+
+        reserve_idem = f"order-reserve:{idempotency_key or oid}"
+        wallet_res = wallet_svc.reserve_for_order(
+            d,
+            household_id=fam["household_id"],
+            user_id=user["_id"],
+            order_id=oid,
+            pool_id=pid,
+            amount_paise=reserved_paise,
+            idempotency_key=reserve_idem,
+            description=f"Reserved for Pool #{pid} ({prod.get('name_en') or 'Product'} x {qty} {prod.get('unit') or ''})",
+            session=session,
+        )
+
+        pay_model = PaymentDoc(
+            order_line_id=oid,
+            pool_id=pid,
+            household_id=fam["household_id"],
+            family_id=fam["_id"],
+            hold_amount=hold,
+            charged_amount=0.0,
+            refunded_amount=0.0,
+            status=PaymentStatus.HELD,
+            idempotency_key=idempotency_key,
+            transactions=[
+                PaymentTx(
+                    event="hold_placed",
+                    amount=hold,
+                    idempotency_key=idempotency_key or f"hold-{oid}",
+                    note="Wallet reservation for collective pool order",
+                )
+            ],
+        )
+        pay_doc = pay_model.to_mongo()
+        try:
+            pay_id = d.payments.insert_one(pay_doc, session=session).inserted_id
+        except DuplicateKeyError:
+            existing_pay = d.payments.find_one({"order_line_id": oid}, session=session)
+            pay_id = existing_pay["_id"] if existing_pay else None
+
+        return {
+            "oid": oid,
+            "pay_id": pay_id,
+            "order_doc": order_doc,
+            "pay_doc": pay_doc,
+            "wallet": wallet_res["wallet"],
+        }
+
+    tx_out = db.run_in_transaction(_txn)
+    oid = tx_out["oid"]
+    pay_id = tx_out["pay_id"]
+    order_doc = tx_out["order_doc"]
+    pay_doc = tx_out["pay_doc"]
 
     ledger.append(
         d,
         "order_held",
         {"pool": str(pid), "household": str(fam["household_id"]), "family": str(fam["_id"]), "qty": qty, "hold": hold},
+        related_pool_id=pid,
+        related_order_id=oid,
     )
+
+    from .. import ws
+    from . import supplier_pools as sp_svc
+    sp_svc.evaluate_pool_target_reached(d, pid)
+    ws.emit_pool_update(d, pid, event="pool_updated")
+    wallet_serialized = wallet_svc.serialize_wallet(tx_out["wallet"])
+    ws.emit_wallet_update(fam["household_id"], wallet_serialized)
 
     order_doc["_id"] = oid
     pay_doc["_id"] = pay_id
@@ -473,6 +566,7 @@ def join_pool_for_verified_family(
         "order_id": str(oid),
         "payment_id": str(pay_id) if pay_id else None,
         "hold_amount": hold,
+        "wallet": wallet_serialized,
         "order": OrderLineDoc(**order_doc).to_contract().model_dump(),
         "payment": PaymentDoc(**pay_doc).to_contract().model_dump() if pay_id else None,
     }
@@ -523,6 +617,73 @@ def get_order_detail(d: Database, user: dict[str, Any], order_id: str) -> dict[s
             "product": prod.get("name_en") or prod.get("name"),
             "unit": prod.get("unit"),
             "shop_price": pool.get("shop_price"),
-            "award": pool.get("award") if str(pool.get("state", "")).upper() in ("AWARDED", "IN_DELIVERY", "SETTLED") else None,
+            "award": pool.get("award") if str(pool.get("state", "")).upper() in ("AWARDED", "IN_DELIVERY", "SETTLED", "CONFIRMED", "COMPLETED") else None,
         },
+    }
+
+
+def cancel_family_order(d: Database, user: dict[str, Any], order_id: str) -> dict[str, Any]:
+    """Allow a verified family to cancel an order before supplier confirmation and release its wallet reservation."""
+    fam = find_user_family(d, user["_id"])
+    if not fam:
+        raise HTTPException(403, "No family found for user")
+    oid = auth.parse_entity_id(order_id)
+    order = d.orders.find_one({"_id": oid})
+    if not order:
+        raise HTTPException(404, "Order not found")
+    if order.get("family_id") != fam["_id"]:
+        raise HTTPException(403, "You are not authorized to cancel this order")
+    if order.get("status") != "held":
+        raise HTTPException(409, f"Cannot cancel order in status '{order.get('status')}'")
+
+    pool = d.pools.find_one({"_id": order["pool_id"]})
+    if pool and str(pool.get("state", "")).upper() in ("CONFIRMED", "IN_DELIVERY", "COMPLETED", "SETTLED"):
+        raise HTTPException(409, "Cannot cancel order after supplier has confirmed the pool")
+
+    now = datetime.now(timezone.utc)
+    res_paise = int(order.get("reserved_paise") or rupees_to_paise(order.get("hold", 0)))
+
+    def _txn(session: Optional[ClientSession]) -> dict[str, Any]:
+        upd = d.orders.find_one_and_update(
+            {"_id": oid, "status": "held"},
+            {"$set": {"status": "cancelled", "refunded": float(order.get("hold", 0)), "updated_at": now}},
+            session=session,
+        )
+        if not upd:
+            raise HTTPException(409, "Order was already cancelled or confirmed")
+
+        w_res = None
+        if res_paise > 0 and order.get("wallet_reserved"):
+            w_res = wallet_svc.release_reservation_for_order(
+                d,
+                household_id=order["household_id"],
+                user_id=user["_id"],
+                order_id=oid,
+                pool_id=order["pool_id"],
+                release_paise=res_paise,
+                idempotency_key=f"order-cancel-{oid}:release",
+                description=f"Reservation released on order cancellation (Pool #{order['pool_id']})",
+                session=session,
+            )
+        d.payments.update_one(
+            {"order_line_id": oid, "status": "held"},
+            {"$set": {"refunded_amount": float(order.get("hold", 0)), "status": "refunded", "updated_at": now}},
+            session=session,
+        )
+        return {"wallet": w_res["wallet"] if w_res else wallet_svc.get_or_create_wallet(d, order["household_id"], session=session)}
+
+    tx_out = db.run_in_transaction(_txn)
+    ledger.append(
+        d,
+        "order_cancelled_by_household",
+        {"pool": str(order["pool_id"]), "order_id": str(oid), "released_amount": float(order.get("hold", 0))},
+        related_pool_id=order["pool_id"],
+        related_order_id=oid,
+    )
+    return {
+        "ok": True,
+        "order_id": str(oid),
+        "status": "cancelled",
+        "released_amount": float(order.get("hold", 0)),
+        "wallet": wallet_svc.serialize_wallet(tx_out["wallet"]),
     }

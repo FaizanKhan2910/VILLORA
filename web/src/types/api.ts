@@ -1,11 +1,17 @@
 export type PoolState =
   | 'OPEN'
+  | 'TARGET_REACHED'
+  | 'EXTENDED'
+  | 'AWAITING_SUPPLIER'
+  | 'CONFIRMED'
   | 'BIDDING'
   | 'REVEAL'
   | 'AWARDING'
   | 'AWARDED'
   | 'IN_DELIVERY'
+  | 'COMPLETED'
   | 'SETTLED'
+  | 'CANCELLED'
   | 'FAILED';
 
 export interface PoolTier {

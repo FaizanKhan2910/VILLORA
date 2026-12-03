@@ -114,8 +114,14 @@ COLLECTION_VALIDATORS: dict[str, dict[str, Any]] = {
             "properties": {
                 "village": {"bsonType": "string", "minLength": 1},
                 "shop_price": {"bsonType": ["double", "int", "decimal"], "minimum": 0, "exclusiveMinimum": True},
-                "state": {"enum": ["open", "bidding", "reveal", "awarding", "matched", "pending_match", "awarded", "in_delivery", "settled", "failed",
-                                   "OPEN", "BIDDING", "REVEAL", "AWARDING", "MATCHED", "PENDING_MATCH", "AWARDED", "IN_DELIVERY", "SETTLED", "FAILED"]},
+                "state": {"enum": [
+                    "open", "target_reached", "extended", "awaiting_supplier", "confirmed",
+                    "bidding", "reveal", "awarding", "matched", "pending_match", "awarded",
+                    "in_delivery", "completed", "settled", "cancelled", "failed",
+                    "OPEN", "TARGET_REACHED", "EXTENDED", "AWAITING_SUPPLIER", "CONFIRMED",
+                    "BIDDING", "REVEAL", "AWARDING", "MATCHED", "PENDING_MATCH", "AWARDED",
+                    "IN_DELIVERY", "COMPLETED", "SETTLED", "CANCELLED", "FAILED",
+                ]},
             },
         }
     },
@@ -129,7 +135,10 @@ COLLECTION_VALIDATORS: dict[str, dict[str, Any]] = {
                 "hold": {"bsonType": ["double", "int", "decimal"], "minimum": 0},
                 "charged": {"bsonType": ["double", "int", "decimal"], "minimum": 0},
                 "refunded": {"bsonType": ["double", "int", "decimal"], "minimum": 0},
-                "status": {"enum": ["held", "charged", "dropped", "refunded", "cancelled"]},
+                "status": {"enum": [
+                    "pending", "held", "confirmed", "in_delivery", "delivered", "completed",
+                    "charged", "dropped", "refunded", "cancelled", "failed",
+                ]},
             },
         }
     },
@@ -172,8 +181,37 @@ COLLECTION_VALIDATORS: dict[str, dict[str, Any]] = {
             "bsonType": "object",
             "required": ["pool_id", "supplier_id", "order_line_id", "delivery_status"],
             "properties": {
-                "delivery_status": {"enum": ["PENDING", "IN_TRANSIT", "READY_FOR_PICKUP", "DELIVERED", "DISPUTED", "CANCELLED"]},
+                "delivery_status": {"enum": [
+                    "PENDING", "CONFIRMED", "PREPARING", "DISPATCHED", "IN_TRANSIT",
+                    "DELIVERED_TO_PICKUP_POINT", "READY_FOR_PICKUP", "DELIVERED",
+                    "COMPLETED", "DISPUTED", "CANCELLED",
+                ]},
                 "complaint_status": {"enum": ["NONE", "OPEN", "RESOLVED"]},
+            },
+        }
+    },
+    "wallets": {
+        "$jsonSchema": {
+            "bsonType": "object",
+            "required": ["household_id", "total_balance_paise", "reserved_balance_paise", "available_balance_paise", "currency", "status"],
+            "properties": {
+                "total_balance_paise": {"bsonType": ["int", "long"], "minimum": 0},
+                "reserved_balance_paise": {"bsonType": ["int", "long"], "minimum": 0},
+                "available_balance_paise": {"bsonType": ["int", "long"], "minimum": 0},
+                "currency": {"bsonType": "string", "minLength": 3},
+                "status": {"enum": ["ACTIVE", "FROZEN", "SUSPENDED"]},
+            },
+        }
+    },
+    "wallet_transactions": {
+        "$jsonSchema": {
+            "bsonType": "object",
+            "required": ["wallet_id", "household_id", "type", "amount_paise", "status", "idempotency_key"],
+            "properties": {
+                "type": {"enum": ["TOPUP_MANUAL_DEMO", "RESERVE", "CAPTURE", "RELEASE", "REFUND"]},
+                "amount_paise": {"bsonType": ["int", "long"], "minimum": 1},
+                "status": {"enum": ["COMPLETED", "FAILED", "REVERSED"]},
+                "idempotency_key": {"bsonType": "string", "minLength": 1},
             },
         }
     },

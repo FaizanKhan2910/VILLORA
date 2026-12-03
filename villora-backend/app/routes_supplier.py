@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from pymongo.database import Database
 
 from . import auth, db
-from .services import supplier, supplier_dashboard
+from .services import supplier, supplier_dashboard, supplier_pools
 from .services.onboarding import _serialize
 
 router = APIRouter(prefix="/api", tags=["supplier-catalogue"])
@@ -86,6 +86,41 @@ class RejectOrderIn(BaseModel):
 
 class VerifyOtpDeliveryIn(BaseModel):
     otp: str = Field(..., min_length=4, max_length=10)
+
+
+class CreateSupplierPoolIn(BaseModel):
+    supplier_product_id: Any
+    brand: Optional[str] = None
+    cluster_id: Optional[Any] = None
+    village: Optional[str] = None
+    minimum_quantity: float = Field(..., gt=0)
+    maximum_quantity: float = Field(..., gt=0)
+    quantity_unit: Optional[str] = None
+    collection_duration_days: int = Field(default=3, ge=1, le=60)
+    additional_collection_days: int = Field(default=0, ge=0, le=14)
+    max_extension_count: int = Field(default=2, ge=0, le=5)
+    expected_delivery_hours: int = Field(default=24, ge=1, le=720)
+    opens_at: Optional[str] = None
+    closes_at: Optional[str] = None
+    instructions: Optional[str] = Field(default=None, max_length=1000)
+
+
+class ConfirmPoolIn(BaseModel):
+    expected_delivery_at: Optional[str] = None
+
+
+class ExtendPoolIn(BaseModel):
+    reason: str = Field(..., min_length=3, max_length=500)
+    additional_days: Optional[int] = Field(default=None, ge=1, le=14)
+    new_deadline: Optional[str] = None
+
+
+class CancelPoolIn(BaseModel):
+    reason: str = Field(..., min_length=3, max_length=500)
+
+
+class DeliveryStageIn(BaseModel):
+    stage: str = Field(..., pattern=r"^(PREPARING|DISPATCHED|DELIVERED_TO_PICKUP_POINT|COMPLETED)$")
 
 
 @router.post("/supplier/register")
@@ -300,3 +335,99 @@ def discover_supplier_catalogue(
         needle = q.strip().lower()
         rows = [r for r in rows if needle in f"{r.get('name', '')} {r.get('brand', '')} {r.get('category', '')}".lower()]
     return {"items": [_serialize(r) for r in rows]}
+
+
+@router.get("/supplier/pools")
+def list_my_supplier_pools(
+    state: Optional[str] = None,
+    user: dict[str, Any] = Depends(auth.require_supplier),
+    d: Database = Depends(db.get_db),
+):
+    return {"pools": supplier_pools.list_supplier_pools(d, user, state_filter=state)}
+
+
+@router.post("/supplier/pools")
+def create_my_supplier_pool(
+    body: CreateSupplierPoolIn,
+    user: dict[str, Any] = Depends(auth.require_supplier),
+    d: Database = Depends(db.get_db),
+):
+    return {"ok": True, "pool": supplier_pools.create_supplier_pool(d, user, body.model_dump())}
+
+
+@router.get("/supplier/pools/{pool_id}")
+def get_my_supplier_pool(
+    pool_id: str,
+    user: dict[str, Any] = Depends(auth.require_supplier),
+    d: Database = Depends(db.get_db),
+):
+    sup = supplier.get_supplier_for_user(d, user, required=True)
+    assert sup is not None
+    pid = auth.parse_entity_id(pool_id)
+    p = d.pools.find_one({"_id": pid, "supplier_id": sup["_id"]})
+    if not p:
+        from fastapi import HTTPException
+        raise HTTPException(404, "Pool not found")
+    return {"pool": supplier_pools.build_supplier_pool_view(d, p, include_orders=True)}
+
+
+@router.post("/supplier/pools/{pool_id}/confirm")
+def confirm_my_supplier_pool(
+    pool_id: str,
+    body: ConfirmPoolIn = ConfirmPoolIn(),
+    user: dict[str, Any] = Depends(auth.require_supplier),
+    d: Database = Depends(db.get_db),
+):
+    from datetime import datetime
+    eta = datetime.fromisoformat(body.expected_delivery_at.replace("Z", "+00:00")) if body.expected_delivery_at else None
+    return supplier_pools.confirm_pool_fulfilment(d, user, pool_id, expected_delivery_at=eta)
+
+
+@router.post("/supplier/pools/{pool_id}/extend")
+def extend_my_supplier_pool(
+    pool_id: str,
+    body: ExtendPoolIn,
+    user: dict[str, Any] = Depends(auth.require_supplier),
+    d: Database = Depends(db.get_db),
+):
+    from datetime import datetime
+    nd = datetime.fromisoformat(body.new_deadline.replace("Z", "+00:00")) if body.new_deadline else None
+    return supplier_pools.extend_pool_collection(
+        d,
+        user,
+        pool_id,
+        reason=body.reason,
+        additional_days=body.additional_days,
+        new_deadline=nd,
+    )
+
+
+@router.post("/supplier/pools/{pool_id}/cancel")
+def cancel_my_supplier_pool(
+    pool_id: str,
+    body: CancelPoolIn,
+    user: dict[str, Any] = Depends(auth.require_supplier),
+    d: Database = Depends(db.get_db),
+):
+    return supplier_pools.cancel_pool_by_supplier(d, user, pool_id, reason=body.reason)
+
+
+@router.post("/supplier/pools/{pool_id}/delivery-stage")
+def update_my_pool_delivery_stage(
+    pool_id: str,
+    body: DeliveryStageIn,
+    user: dict[str, Any] = Depends(auth.require_supplier),
+    d: Database = Depends(db.get_db),
+):
+    return supplier_pools.update_pool_delivery_stage(d, user, pool_id, stage=body.stage)
+
+
+@router.get("/supplier/cancellations")
+def list_my_cancellations(
+    user: dict[str, Any] = Depends(auth.require_supplier),
+    d: Database = Depends(db.get_db),
+):
+    sup = supplier.get_supplier_for_user(d, user, required=True)
+    assert sup is not None
+    rows = list(d.supplier_cancellations.find({"supplier_id": sup["_id"]}).sort("created_at", -1))
+    return {"cancellations": [_serialize(r) for r in rows]}

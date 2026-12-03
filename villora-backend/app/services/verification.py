@@ -136,15 +136,17 @@ def list_families_filtered(
     status: Optional[str] = None,
     search: Optional[str] = None,
     village_id: Optional[str] = None,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
     sort_order: str = "oldest",
     page: int = 1,
     page_size: int = 20,
 ) -> dict[str, Any]:
-    """List families in verifier's scope with status, search, village filter, sort, and pagination."""
+    """List families in verifier's scope with status, search, village filter, date filter, sort, and pagination."""
     query: dict[str, Any] = {"is_active": True}
     if status == "PENDING_GROUP":
         query["verification_status"] = {"$in": PENDING_STATUSES}
-    elif status:
+    elif status and status.upper() != "ALL":
         query["verification_status"] = status.upper()
 
     allowed_hh = _scoped_household_ids(d, verifier, village_id)
@@ -153,13 +155,58 @@ def list_families_filtered(
 
     if search and search.strip():
         q = search.strip()
-        query["$or"] = [
+        matching_hh_ids = [
+            h["_id"]
+            for h in d.households.find(
+                {
+                    "$or": [
+                        {"household_code": {"$regex": q, "$options": "i"}},
+                        {"name": {"$regex": q, "$options": "i"}},
+                        {"head_of_household": {"$regex": q, "$options": "i"}},
+                    ]
+                },
+                {"_id": 1},
+            )
+        ]
+        matching_user_ids = [
+            u["_id"]
+            for u in d.users.find(
+                {
+                    "$or": [
+                        {"name": {"$regex": q, "$options": "i"}},
+                        {"phone": {"$regex": q, "$options": "i"}},
+                    ]
+                },
+                {"_id": 1},
+            )
+        ]
+        or_clauses: list[dict[str, Any]] = [
             {"family_name": {"$regex": q, "$options": "i"}},
             {"family_code": {"$regex": q, "$options": "i"}},
         ]
+        if matching_hh_ids:
+            or_clauses.append({"household_id": {"$in": matching_hh_ids}})
+        if matching_user_ids:
+            or_clauses.append({"primary_contact_user_id": {"$in": matching_user_ids}})
+        query["$or"] = or_clauses
 
     direction = -1 if sort_order == "newest" else 1
     all_matches = list(d.families.find(query).sort("created_at", direction))
+
+    if date_from or date_to:
+        date_filtered = []
+        for f in all_matches:
+            ts = f.get("verified_at") or f.get("updated_at") or f.get("created_at")
+            if not isinstance(ts, datetime):
+                continue
+            day = ts.strftime("%Y-%m-%d")
+            if date_from and day < date_from:
+                continue
+            if date_to and day > date_to:
+                continue
+            date_filtered.append(f)
+        all_matches = date_filtered
+
     total = len(all_matches)
     start = max(0, (page - 1) * page_size)
     sliced = all_matches[start : start + page_size]
@@ -469,10 +516,51 @@ def get_shg_overview(d: Database, verifier: dict[str, Any]) -> dict[str, Any]:
             day = ts.strftime("%Y-%m-%d")
             by_date[day] = by_date.get(day, 0) + 1
 
+    # Additional real-DB SHG metrics
+    shg_query: dict[str, Any] = {"is_active": True}
+    hh_count_query: dict[str, Any] = {}
+    pool_query: dict[str, Any] = {"state": {"$in": ["open", "OPEN", "bidding", "BIDDING"]}}
+    if scope is not None:
+        shg_query["village_id"] = {"$in": scope}
+        hh_count_query["village_id"] = {"$in": scope}
+        village_names = [v.get("name") for v in d.villages.find({"_id": {"$in": scope}}, {"name": 1}) if v.get("name")]
+        if village_names:
+            pool_query["village"] = {"$in": village_names}
+
+    shg_docs = list(d.shg_groups.find(shg_query, {"_id": 1}))
+    total_shgs = len(shg_docs)
+    total_households = len(list(d.households.find(hh_count_query, {"_id": 1})))
+    shg_ids = [s["_id"] for s in shg_docs]
+    total_active_members = len(list(d.shg_members.find(
+        {"shg_id": {"$in": shg_ids}, "status": "ACTIVE"} if shg_ids else {"status": "ACTIVE"},
+        {"_id": 1},
+    )))
+
+    recent_fam_docs = list(d.families.find(query).sort("created_at", -1).limit(5))
+    recent_registrations = _enrich_families(d, recent_fam_docs)
+
+    village_pools = []
+    for p in d.pools.find(pool_query).limit(5):
+        prod = d.products.find_one({"_id": p.get("product_id")}, {"name_en": 1, "unit": 1}) or {}
+        village_pools.append({
+            "id": str(p["_id"]) if isinstance(p["_id"], ObjectId) else p["_id"],
+            "village": p.get("village"),
+            "product": prod.get("name_en") or "Pool",
+            "brand": p.get("brand") or "",
+            "unit": prod.get("unit") or "unit",
+            "state": str(p.get("state", "OPEN")).upper(),
+            "shop_price": p.get("shop_price"),
+        })
+
     return {
         **counts,
+        "total_shgs": total_shgs,
+        "total_households": total_households,
+        "total_active_members": total_active_members,
         "can_revoke": can_revoke_verification(verifier),
         "recent_activity": recent,
+        "recent_registrations": recent_registrations,
+        "village_pools": village_pools,
         "activity_by_date": [{"date": k, "count": v} for k, v in sorted(by_date.items(), reverse=True)[:14]],
     }
 

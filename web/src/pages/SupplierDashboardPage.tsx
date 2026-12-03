@@ -7,6 +7,7 @@ import {
   Edit3,
   History,
   IndianRupee,
+  Layers,
   LayoutDashboard,
   LogOut,
   Package,
@@ -23,9 +24,11 @@ import {
   acceptSupplierOrder,
   createSupplierProduct,
   deleteSupplierProduct,
+  fetchSupplierCancellations,
   fetchSupplierDashboard,
   fetchSupplierDeliveries,
   fetchSupplierOrders,
+  fetchSupplierPools,
   fetchSupplierProducts,
   fetchSupplierSettlements,
   rejectSupplierOrder,
@@ -33,14 +36,18 @@ import {
   updateSupplierProduct,
   verifyDeliveryPickupOtp,
   verifyLedgerIntegrity,
+  type SupplierCancellation,
   type SupplierDashboardMetrics,
   type SupplierDeliveryGroup,
   type SupplierOrderAssignment,
+  type SupplierPool,
   type SupplierPriceTier,
   type SupplierProduct,
   type SupplierProfile,
   type SupplierSettlementsResponse,
 } from '../lib/supplierApi';
+import { SupplierPoolsTab } from '../components/supplier/SupplierPoolsTab';
+import { useRealtime } from '../hooks/useRealtime';
 import '../styles/villager.css';
 
 interface SupplierDashboardPageProps {
@@ -49,7 +56,7 @@ interface SupplierDashboardPageProps {
   onNavigate: (to: string) => void;
 }
 
-type TabKey = 'overview' | 'catalogue' | 'orders' | 'deliveries' | 'settlements' | 'history';
+type TabKey = 'overview' | 'pools' | 'catalogue' | 'orders' | 'deliveries' | 'settlements' | 'history';
 
 const UNIT_OPTIONS = [
   { value: 'litre', label: 'Litre' },
@@ -104,6 +111,8 @@ export function SupplierDashboardPage({ lang, onLangChange, onNavigate }: Suppli
   const [incomingOrders, setIncomingOrders] = useState<SupplierOrderAssignment[]>([]);
   const [deliveries, setDeliveries] = useState<SupplierDeliveryGroup[]>([]);
   const [settlements, setSettlements] = useState<SupplierSettlementsResponse | null>(null);
+  const [supplierPools, setSupplierPools] = useState<SupplierPool[]>([]);
+  const [cancellations, setCancellations] = useState<SupplierCancellation[]>([]);
   const [ledgerOk, setLedgerOk] = useState<{ ok: boolean; broken_at: number | null } | null>(null);
 
   // Order history filters
@@ -141,7 +150,7 @@ export function SupplierDashboardPage({ lang, onLangChange, onNavigate }: Suppli
   const loadAll = useCallback(async () => {
     setError(null);
     try {
-      const [dash, prodRes, ordRes, delRes, setRes] = await Promise.all([
+      const [dash, prodRes, ordRes, delRes, setRes, poolsRes, cancelRes] = await Promise.all([
         fetchSupplierDashboard(),
         fetchSupplierProducts({
           q: prodSearch || undefined,
@@ -153,6 +162,8 @@ export function SupplierDashboardPage({ lang, onLangChange, onNavigate }: Suppli
         fetchSupplierOrders({ status: 'PENDING_ACCEPTANCE' }),
         fetchSupplierDeliveries(),
         fetchSupplierSettlements(),
+        fetchSupplierPools(),
+        fetchSupplierCancellations(),
       ]);
       setSupplier(dash.supplier);
       setMetrics(dash.metrics);
@@ -161,6 +172,8 @@ export function SupplierDashboardPage({ lang, onLangChange, onNavigate }: Suppli
       setIncomingOrders(ordRes.orders);
       setDeliveries(delRes.deliveries);
       setSettlements(setRes);
+      setSupplierPools(poolsRes.pools);
+      setCancellations(cancelRes.cancellations);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load supplier dashboard');
     } finally {
@@ -186,6 +199,14 @@ export function SupplierDashboardPage({ lang, onLangChange, onNavigate }: Suppli
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  useRealtime({
+    enabled: Boolean(supplier),
+    poolIds: supplierPools.map((p) => p.id),
+    onPoolUpdate: () => {
+      void loadAll();
+    },
+  });
 
   useEffect(() => {
     if (tab === 'history') {
@@ -487,6 +508,7 @@ export function SupplierDashboardPage({ lang, onLangChange, onNavigate }: Suppli
           {(
             [
               { key: 'overview', label: 'Overview', icon: LayoutDashboard },
+              { key: 'pools', label: `Pools (${supplierPools.length})`, icon: Layers },
               { key: 'catalogue', label: `My Catalogue (${metrics?.total_products ?? products.length})`, icon: Package },
               { key: 'orders', label: `Incoming Orders (${incomingOrders.length})`, icon: ClipboardList },
               { key: 'deliveries', label: `Active Deliveries (${deliveries.length})`, icon: Truck },
@@ -509,6 +531,19 @@ export function SupplierDashboardPage({ lang, onLangChange, onNavigate }: Suppli
             );
           })}
         </div>
+
+        {/* POOLS */}
+        {tab === 'pools' && (
+          <SupplierPoolsTab
+            pools={supplierPools}
+            cancellations={cancellations}
+            products={products}
+            isVerified={verStatus === 'VERIFIED'}
+            onRefresh={loadAll}
+            onNotice={setNotice}
+            onError={setError}
+          />
+        )}
 
         {/* A. OVERVIEW */}
         {tab === 'overview' && metrics && (

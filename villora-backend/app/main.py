@@ -1,4 +1,6 @@
+import asyncio
 import os, time
+from contextlib import asynccontextmanager
 from typing import Optional
 from bson import ObjectId
 from fastapi import APIRouter, Depends, FastAPI, HTTPException
@@ -6,18 +8,43 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
-from . import db, ledger
+from . import db, ledger, ws
 from .auction import next_tier, unit_price
 from .routes_catalog import router as catalog_router
 from .routes_onboarding import router as onboarding_router
+from .routes_shg import router as shg_router
 from .routes_supplier import router as supplier_router
+from .routes_wallet import router as wallet_router
+from .services import scheduler as scheduler_svc
 from .services import supplier as supplier_svc
 
-app = FastAPI(title="Villora API")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    db.init()
+    ws.manager.set_loop(asyncio.get_running_loop())
+    # Run an immediate deadline catch-up on startup in case deadlines expired while offline
+    try:
+        scheduler_svc.process_pool_deadlines(db.database())
+    except Exception:
+        pass
+    stop_event = asyncio.Event()
+    task = asyncio.create_task(scheduler_svc.deadline_worker_loop(stop_event, interval_seconds=20.0))
+    try:
+        yield
+    finally:
+        stop_event.set()
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+
+app = FastAPI(title="Villora API", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=os.environ.get("CORS", "http://localhost:5173").split(","),
                    allow_methods=["*"], allow_headers=["*"])
 api = APIRouter(prefix="/api")
-LIVE = ["held", "charged"]                      # order statuses that count toward the basket
+LIVE = ["held", "confirmed", "in_delivery", "delivered", "completed", "charged"]  # order statuses that count toward the basket
 VIEWER_TTL_SECONDS = 15.0
 _POOL_VIEWERS: dict[str, dict[str, float]] = {}
 
@@ -38,9 +65,7 @@ class PresenceIn(BaseModel):
     viewer_id: str
 
 
-@app.on_event("startup")
-def _start():
-    db.init()
+# startup handled by lifespan above
 
 
 class OrderIn(BaseModel):
@@ -120,6 +145,12 @@ def pool_view(d, p):
         "closes_at": p.get("closes_at"),
         "minimum_demand": p.get("minimum_demand", 0),
         "maximum_demand": p.get("maximum_demand"),
+        "target_reached_at": p.get("target_reached_at"),
+        "additional_collection_days": p.get("additional_collection_days", 0),
+        "supplier_decision": p.get("supplier_decision"),
+        "expected_delivery_at": p.get("expected_delivery_at"),
+        "delivery_stage": p.get("delivery_stage"),
+        "instructions": p.get("instructions"),
         "target_qty": target_qty,
         "shop_price": p["shop_price"],
         "total_qty": q,
@@ -265,3 +296,6 @@ app.include_router(api)
 app.include_router(onboarding_router)
 app.include_router(catalog_router)
 app.include_router(supplier_router)
+app.include_router(shg_router)
+app.include_router(wallet_router)
+app.include_router(ws.router)

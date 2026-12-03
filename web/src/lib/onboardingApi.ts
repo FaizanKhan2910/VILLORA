@@ -56,7 +56,10 @@ export interface FamilySummary {
   member_names?: string[];
   shg_vouching_reference?: string | null;
   verification_status: string;
+  verification_evidence?: string | null;
   verification_notes?: string | null;
+  verified_at?: string | null;
+  is_active?: boolean;
   verification_history?: Array<{
     status: string;
     method: string;
@@ -101,6 +104,7 @@ export interface VillagerOrderItem {
   expected_unit_price: number;
   final_unit_price?: number | null;
   status: string;
+  pool_state?: string;
   payment_status: string;
   delivery_status?: string | null;
   delivery_id?: string | null;
@@ -196,9 +200,113 @@ export interface ShgOverview {
   rejected_count: number;
   revoked_count: number;
   total_completed: number;
+  total_shgs?: number;
+  total_households?: number;
+  total_active_members?: number;
   can_revoke: boolean;
   recent_activity: VerificationAuditLogItem[];
+  recent_registrations?: PendingVerificationItem[];
+  village_pools?: Array<{
+    id: string | number;
+    village: string;
+    product: string;
+    brand: string;
+    unit: string;
+    state: string;
+    shop_price?: number;
+  }>;
   activity_by_date: Array<{ date: string; count: number }>;
+}
+
+export interface ShgProfile {
+  id: string | number;
+  shg_code: string;
+  name: string;
+  village_id: string | number;
+  village_name: string;
+  gram_panchayat?: string | null;
+  district?: string | null;
+  coordinator_name?: string | null;
+  coordinator_role?: string | null;
+  contact_number?: string | null;
+  verification_status: string;
+  meeting_schedule?: string | null;
+  description?: string | null;
+  registration_date?: string | null;
+  associated_members_count: number;
+  total_members_count: number;
+  can_edit_profile: boolean;
+  can_manage_members: boolean;
+  members_summary: Array<{
+    id: string | number;
+    member_code?: string;
+    name: string;
+    shg_role: string;
+    status: string;
+  }>;
+}
+
+export interface ShgMember {
+  id: string | number;
+  shg_id: string | number;
+  user_id?: string | number | null;
+  member_code: string;
+  name: string;
+  phone: string;
+  shg_role: string;
+  status: string;
+  can_verify?: boolean;
+  can_manage_members?: boolean;
+  notes?: string | null;
+  deactivation_reason?: string | null;
+  joined_at?: string | null;
+  created_at?: string | null;
+}
+
+export interface ShgAuditLogItem {
+  id: string;
+  action_type: string;
+  target_type: string;
+  target_id: string | number;
+  target_label: string;
+  household_code?: string | null;
+  village_name?: string | null;
+  actor_name: string;
+  actor_role: string;
+  previous_state?: string | null;
+  new_state?: string | null;
+  reason?: string | null;
+  timestamp: string;
+}
+
+export interface ShgReportData {
+  summary: {
+    total_families: number;
+    verified_count: number;
+    pending_count: number;
+    needs_correction_count: number;
+    rejected_count: number;
+    revoked_count: number;
+    active_shg_members: number;
+    total_decisions_in_range: number;
+  };
+  monthly_trends: Array<{
+    month: string;
+    verified: number;
+    rejected: number;
+    revoked: number;
+    correction: number;
+    total: number;
+  }>;
+  verification_by_date: Array<{ date: string; count: number }>;
+  member_activity: Array<{
+    verifier_name: string;
+    verifier_role: string;
+    total_actions: number;
+    verified: number;
+    rejected: number;
+    revoked: number;
+  }>;
 }
 
 export interface FamilyVerificationDetail extends PendingVerificationItem {
@@ -451,6 +559,8 @@ export async function fetchShgFamilies(params: {
   status?: string;
   search?: string;
   village_id?: string;
+  date_from?: string;
+  date_to?: string;
   sort_order?: 'oldest' | 'newest';
   page?: number;
   page_size?: number;
@@ -459,6 +569,8 @@ export async function fetchShgFamilies(params: {
   if (params.status) qs.set('status', params.status);
   if (params.search) qs.set('search', params.search);
   if (params.village_id) qs.set('village_id', params.village_id);
+  if (params.date_from) qs.set('date_from', params.date_from);
+  if (params.date_to) qs.set('date_to', params.date_to);
   if (params.sort_order) qs.set('sort_order', params.sort_order);
   if (params.page) qs.set('page', String(params.page));
   if (params.page_size) qs.set('page_size', String(params.page_size));
@@ -506,4 +618,108 @@ export async function fetchVerificationHistory(params: {
 
 export async function fetchVerifierActivity() {
   return api<ShgActivity>('/api/verification/activity');
+}
+
+export async function fetchShgProfile() {
+  return api<ShgProfile>('/api/shg/profile');
+}
+
+export async function updateShgProfile(input: {
+  name?: string;
+  gram_panchayat?: string;
+  coordinator_name?: string;
+  contact_number?: string;
+  meeting_schedule?: string;
+  description?: string;
+}) {
+  return api<ShgProfile>('/api/shg/profile', { method: 'PATCH', body: input });
+}
+
+export async function fetchShgMembers(params: { status?: string; search?: string } = {}) {
+  const qs = new URLSearchParams();
+  if (params.status) qs.set('status', params.status);
+  if (params.search) qs.set('search', params.search);
+  return api<{ shg_id: string | number; shg_code?: string; can_manage_members: boolean; items: ShgMember[]; total: number }>(
+    `/api/shg/members?${qs.toString()}`
+  );
+}
+
+export async function addShgMember(input: {
+  name: string;
+  phone: string;
+  shg_role: string;
+  notes?: string;
+}) {
+  return api<ShgMember>('/api/shg/members', { method: 'POST', body: input });
+}
+
+export async function updateShgMember(
+  member_id: string | number,
+  input: { name?: string; phone?: string; shg_role?: string; notes?: string }
+) {
+  return api<ShgMember>(`/api/shg/members/${member_id}`, { method: 'PATCH', body: input });
+}
+
+export async function setShgMemberStatus(
+  member_id: string | number,
+  active: boolean,
+  reason?: string
+) {
+  return api<ShgMember>(`/api/shg/members/${member_id}/status`, {
+    method: 'POST',
+    body: { active, reason },
+  });
+}
+
+export async function fetchShgMemberActivity(member_id: string | number) {
+  return api<{ member: ShgMember; activity: Array<Record<string, unknown>> }>(`/api/shg/members/${member_id}/activity`);
+}
+
+export async function fetchShgAuditLogs(params: {
+  action_type?: string;
+  search?: string;
+  date_from?: string;
+  date_to?: string;
+  page?: number;
+  page_size?: number;
+}) {
+  const qs = new URLSearchParams();
+  if (params.action_type) qs.set('action_type', params.action_type);
+  if (params.search) qs.set('search', params.search);
+  if (params.date_from) qs.set('date_from', params.date_from);
+  if (params.date_to) qs.set('date_to', params.date_to);
+  if (params.page) qs.set('page', String(params.page));
+  if (params.page_size) qs.set('page_size', String(params.page_size));
+  return api<{ items: ShgAuditLogItem[]; total: number; page: number; page_size: number }>(
+    `/api/shg/audit-logs?${qs.toString()}`
+  );
+}
+
+export async function fetchShgReports(params: {
+  date_from?: string;
+  date_to?: string;
+  village_id?: string;
+} = {}) {
+  const qs = new URLSearchParams();
+  if (params.date_from) qs.set('date_from', params.date_from);
+  if (params.date_to) qs.set('date_to', params.date_to);
+  if (params.village_id) qs.set('village_id', params.village_id);
+  return api<ShgReportData>(`/api/shg/reports?${qs.toString()}`);
+}
+
+export async function downloadShgReportCsv(params: {
+  date_from?: string;
+  date_to?: string;
+  village_id?: string;
+} = {}) {
+  const qs = new URLSearchParams();
+  if (params.date_from) qs.set('date_from', params.date_from);
+  if (params.date_to) qs.set('date_to', params.date_to);
+  if (params.village_id) qs.set('village_id', params.village_id);
+  const token = window.localStorage.getItem('villora_token');
+  const res = await fetch(`/api/shg/reports/export?${qs.toString()}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!res.ok) throw new Error('Failed to export CSV report');
+  return res.text();
 }

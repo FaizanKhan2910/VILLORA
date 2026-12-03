@@ -51,7 +51,17 @@ def _match_doc(doc: dict[str, Any], query: dict[str, Any]) -> bool:
         if isinstance(v, dict):
             if "$in" in v and val not in v["$in"]:
                 return False
+            if "$nin" in v and val in v["$nin"]:
+                return False
             if "$ne" in v and val == v["$ne"]:
+                return False
+            if "$gte" in v and (val is None or val < v["$gte"]):
+                return False
+            if "$gt" in v and (val is None or val <= v["$gt"]):
+                return False
+            if "$lte" in v and (val is None or val > v["$lte"]):
+                return False
+            if "$lt" in v and (val is None or val >= v["$lt"]):
                 return False
             if "$exists" in v:
                 exists = k in doc and doc[k] is not None
@@ -95,6 +105,10 @@ class _InMemoryCollection:
                     raise DuplicateKeyError("uniq_pool_family_active")
             if self.name == "ledger" and r.get("seq") == doc.get("seq"):
                 raise DuplicateKeyError("uniq_seq")
+            if self.name == "wallets" and r.get("household_id") == doc.get("household_id"):
+                raise DuplicateKeyError("uniq_wallet_household")
+            if self.name == "wallet_transactions" and r.get("idempotency_key") == doc.get("idempotency_key"):
+                raise DuplicateKeyError("uniq_wallet_tx_idempotency")
 
     def insert_one(self, doc: dict[str, Any], session=None):
         copy = dict(doc)
@@ -107,7 +121,15 @@ class _InMemoryCollection:
             inserted_id = copy["_id"]
         return _Res()
 
-    def find_one(self, query=None, projection=None, sort=None):
+    def insert_many(self, docs: list[dict[str, Any]], session=None):
+        ids = []
+        for d in docs:
+            ids.append(self.insert_one(d, session=session).inserted_id)
+        class _Res:
+            inserted_ids = ids
+        return _Res()
+
+    def find_one(self, query=None, projection=None, sort=None, session=None):
         query = query or {}
         matches = [r for r in self.rows if _match_doc(r, query)]
         if sort:
@@ -118,7 +140,7 @@ class _InMemoryCollection:
             )
         return dict(matches[0]) if matches else None
 
-    def find(self, query=None, projection=None, sort=None):
+    def find(self, query=None, projection=None, sort=None, session=None):
         query = query or {}
         cursor = _InMemoryCursor([dict(r) for r in self.rows if _match_doc(r, query)])
         if sort:
@@ -197,7 +219,7 @@ class _InMemoryCollection:
                     target.setdefault(k, []).append(v)
         return dict(target)
 
-    def aggregate(self, pipeline: list[dict[str, Any]]):
+    def aggregate(self, pipeline: list[dict[str, Any]], session=None):
         docs = list(self.rows)
         for stage in pipeline:
             if "$match" in stage:
@@ -278,13 +300,14 @@ class TestOnboardingAndDashboardWorkflow(unittest.TestCase):
                 return self._data
 
         from app.routes_onboarding import router as onboarding_router
+        from app.routes_wallet import router as wallet_router
 
         class _SyncRouterClient:
             def _call(self, method: str, path: str, json=None, headers=None):
                 parsed = urlparse(path)
                 qs = {k: v[0] for k, v in parse_qs(parsed.query).items()}
                 auth_header = (headers or {}).get("Authorization")
-                for route in onboarding_router.routes:
+                for route in [*onboarding_router.routes, *wallet_router.routes]:
                     if not isinstance(route, APIRoute) or method not in route.methods:
                         continue
                     pattern = "^" + re.sub(r"\{([^}]+)\}", r"(?P<\1>[^/]+)", route.path) + "$"
@@ -411,7 +434,8 @@ class TestOnboardingAndDashboardWorkflow(unittest.TestCase):
             self.assertEqual(ok.status_code, 200, ok.text)
             self.assertEqual(ok.json()["verification_status"], "VERIFIED")
 
-        # 6. All three verified families at the same household can independently join Pool 1!
+        # 6. Top up shared household wallet once; all three verified families at the same household can independently join Pool 1!
+        self.assertEqual(self.client.post("/api/wallet/topup", headers=h_a, json={"amount": 15000}).status_code, 200)
         for hdr, qty in ((h_a, 10), (h_b, 20), (h_c, 25)):
             jr = self.client.post("/api/villager/pools/1/join", headers=hdr, json={"qty": qty})
             self.assertEqual(jr.status_code, 200, jr.text)

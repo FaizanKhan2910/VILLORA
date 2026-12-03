@@ -8,9 +8,10 @@ from typing import Any, Optional
 from bson import ObjectId
 from fastapi import HTTPException
 from pymongo import ReturnDocument
+from pymongo.client_session import ClientSession
 from pymongo.database import Database
 
-from .. import auth, ledger
+from .. import auth, db, ledger
 from ..models import (
     DeliveryDoc,
     DeliveryStatus,
@@ -26,8 +27,11 @@ from ..models import (
     SupplierProductDoc,
     VerificationStatus,
     hash_pickup_otp,
+    paise_to_rupees,
+    rupees_to_paise,
     verify_pickup_otp,
 )
+from . import wallet as wallet_svc
 from .onboarding import _serialize
 
 VALID_UNITS = {u.value for u in MeasurementUnit}
@@ -466,7 +470,7 @@ def match_pool_to_supplier(
         raise HTTPException(404, "Pool not found")
 
     cur_state = str(pool.get("state", "open")).lower()
-    if cur_state not in ("open", "pending_match"):
+    if cur_state not in ("open", "target_reached", "extended", "pending_match"):
         raise HTTPException(409, f"Pool cannot be matched from state '{pool.get('state')}'")
 
     orders = list(d.orders.find({"pool_id": pid, "status": "held"}))
@@ -626,8 +630,21 @@ def fail_pool_and_refund(d: Database, pool_id: Any, *, reason: str = "No eligibl
 
     now = datetime.now(timezone.utc)
     refunded_count = 0
-    for o in d.orders.find({"pool_id": pid, "status": "held"}):
-        d.orders.update_one({"_id": o["_id"], "status": "held"}, {"$set": {"refunded": o["hold"], "status": "refunded"}})
+    for o in d.orders.find({"pool_id": pid, "status": {"$in": ["held", "confirmed"]}}):
+        if o.get("wallet_reserved"):
+            res_p = int(o.get("reserved_paise") or rupees_to_paise(o.get("hold", 0)))
+            if res_p > 0:
+                wallet_svc.release_reservation_for_order(
+                    d,
+                    household_id=o["household_id"],
+                    user_id=o.get("user_id"),
+                    order_id=o["_id"],
+                    pool_id=pid,
+                    release_paise=res_p,
+                    idempotency_key=f"fail-refund-{o['_id']}:release",
+                    description=f"Reservation released: Pool #{pid} failed ({reason})",
+                )
+        d.orders.update_one({"_id": o["_id"], "status": {"$in": ["held", "confirmed"]}}, {"$set": {"refunded": o["hold"], "status": "refunded"}})
         d.payments.update_one(
             {"order_line_id": o["_id"], "status": "held"},
             {
@@ -829,7 +846,7 @@ def verify_delivery_otp(
     delivery_id_raw: str,
     otp: str,
 ) -> dict[str, Any]:
-    """Verify a household's pickup OTP, prevent reuse, update progress, and release 70% upon full delivery."""
+    """Verify a household's pickup OTP, prevent reuse, capture wallet payment atomically, and release 70% upon full delivery."""
     sup = get_supplier_for_user(d, user, required=True)
     assert sup is not None
     did = auth.parse_entity_id(delivery_id_raw)
@@ -842,21 +859,94 @@ def verify_delivery_otp(
         raise HTTPException(400, "Invalid pickup OTP")
 
     now = datetime.now(timezone.utc)
-    updated = d.deliveries.find_one_and_update(
-        {"_id": did, "delivery_status": {"$ne": "DELIVERED"}},
-        {"$set": {"delivery_status": "DELIVERED", "delivered_at": now, "otp_verified_at": now, "otp_verified_by": user["_id"], "updated_at": now}},
-        return_document=ReturnDocument.AFTER,
-    )
-    if not updated:
-        raise HTTPException(409, "Duplicate pickup prevented")
-
     pid = deliv["pool_id"]
+    oid = deliv["order_line_id"]
+
+    def _txn(session: Optional[ClientSession]) -> dict[str, Any]:
+        updated = d.deliveries.find_one_and_update(
+            {"_id": did, "delivery_status": {"$ne": "DELIVERED"}},
+            {"$set": {"delivery_status": "DELIVERED", "delivered_at": now, "otp_verified_at": now, "otp_verified_by": user["_id"], "updated_at": now}},
+            return_document=ReturnDocument.AFTER,
+            session=session,
+        )
+        if not updated:
+            raise HTTPException(409, "Duplicate pickup prevented")
+
+        order = d.orders.find_one({"_id": oid}, session=session)
+        captured_rupees = 0.0
+        released_rupees = 0.0
+        if order and order.get("wallet_reserved"):
+            reserved_p = int(order.get("reserved_paise") or rupees_to_paise(order.get("hold", 0)))
+            capture_p = int(
+                order.get("final_amount_paise")
+                or rupees_to_paise(order.get("final_amount") or order.get("charged") or order.get("hold", 0))
+            )
+            if capture_p > reserved_p:
+                capture_p = reserved_p
+            w_res = wallet_svc.capture_and_release_for_order(
+                d,
+                household_id=order["household_id"],
+                user_id=order.get("user_id"),
+                order_id=oid,
+                pool_id=pid,
+                reserved_paise=reserved_p,
+                capture_paise=capture_p,
+                idempotency_prefix=f"otp-delivery-{did}",
+                description=f"Captured payment on OTP delivery for Pool #{pid}",
+                session=session,
+            )
+            captured_rupees = paise_to_rupees(w_res["captured_paise"])
+            released_rupees = paise_to_rupees(w_res["released_paise"])
+            d.orders.update_one(
+                {"_id": oid},
+                {
+                    "$set": {
+                        "status": "completed",
+                        "charged": captured_rupees,
+                        "refunded": released_rupees,
+                        "delivered_at": now,
+                        "updated_at": now,
+                    }
+                },
+                session=session,
+            )
+            d.payments.update_one(
+                {"order_line_id": oid},
+                {
+                    "$set": {
+                        "charged_amount": captured_rupees,
+                        "refunded_amount": released_rupees,
+                        "status": "charged",
+                        "updated_at": now,
+                    }
+                },
+                session=session,
+            )
+        elif order:
+            d.orders.update_one(
+                {"_id": oid, "status": {"$in": ["confirmed", "in_delivery", "charged"]}},
+                {"$set": {"status": "completed", "delivered_at": now, "updated_at": now}},
+                session=session,
+            )
+
+        return {"captured": captured_rupees, "released": released_rupees}
+
+    cap_out = db.run_in_transaction(_txn)
+
     ledger.append(
         d,
         "otp_pickup_verified",
-        {"pool": pid, "delivery_id": str(did), "order_id": str(deliv["order_line_id"]), "supplier_id": sup["_id"], "qty": deliv.get("qty")},
+        {
+            "pool": pid,
+            "delivery_id": str(did),
+            "order_id": str(oid),
+            "supplier_id": sup["_id"],
+            "qty": deliv.get("qty"),
+            "captured": cap_out["captured"],
+            "released": cap_out["released"],
+        },
         related_pool_id=pid,
-        related_order_id=deliv["order_line_id"],
+        related_order_id=oid,
     )
 
     # Check if all deliveries for this pool are now DELIVERED
@@ -866,8 +956,12 @@ def verify_delivery_otp(
 
     released_70 = 0.0
     if all_done:
+        d.pools.update_one(
+            {"_id": pid, "created_by_supplier": True},
+            {"$set": {"state": "COMPLETED", "delivery_stage": "COMPLETED", "updated_at": now}},
+        )
         aid = deliv.get("award_id")
-        assignment = d.supplier_assignments.find_one({"_id": aid}) if aid is not None else d.supplier_assignments.find_one({"pool_id": pid, "supplier_id": sup["_id"], "status": "IN_DELIVERY"})
+        assignment = d.supplier_assignments.find_one({"_id": aid}) if aid is not None else d.supplier_assignments.find_one({"pool_id": pid, "supplier_id": sup["_id"], "status": {"$in": ["ACCEPTED", "IN_DELIVERY"]}})
         if assignment and assignment.get("settlement_status") == "PENDING":
             total_val = float(assignment["total_amount"])
             released_70 = round(total_val * 0.70, 2)
@@ -882,10 +976,11 @@ def verify_delivery_otp(
                     "updated_at": now,
                 }},
             )
-            d.supplier_products.update_one(
-                {"_id": assignment["supplier_product_id"]},
-                {"$inc": {"reserved_stock": -float(assignment["total_qty"])}},
-            )
+            if assignment.get("supplier_product_id"):
+                d.supplier_products.update_one(
+                    {"_id": assignment["supplier_product_id"]},
+                    {"$inc": {"reserved_stock": -float(assignment["total_qty"])}},
+                )
             d.suppliers.update_one({"_id": sup["_id"]}, {"$inc": {"completed_orders": 1}})
             ledger.append(
                 d,
@@ -898,6 +993,8 @@ def verify_delivery_otp(
         "ok": True,
         "delivery_id": str(did),
         "delivery_status": "DELIVERED",
+        "captured_amount": cap_out["captured"],
+        "released_amount": cap_out["released"],
         "pool_progress": {"delivered": delivered_count, "total": len(all_delivs), "all_delivered": all_done},
         "released_70_amount": released_70,
     }

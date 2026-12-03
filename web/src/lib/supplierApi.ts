@@ -290,3 +290,126 @@ export async function verifySupplierAccount(supplierId: string | number, status:
     body: { status, notes },
   });
 }
+
+export interface SupplierPoolOrderSummary {
+  order_id: string | number;
+  household_id: string | number;
+  household_name: string;
+  qty: number;
+  unit: string;
+  reserved_amount: number;
+  final_amount: number;
+  status: string;
+  delivery_id?: string | number | null;
+  delivery_status?: string | null;
+  otp_verified_at?: string | null;
+}
+
+export interface SupplierPool {
+  id: string | number;
+  supplier_id: string | number;
+  supplier_product_id?: string | number | null;
+  product_id: string | number;
+  product: string;
+  brand: string;
+  unit: string;
+  village: string;
+  cluster_id?: string | number | null;
+  state: string;
+  delivery_stage?: string | null;
+  minimum_quantity: number;
+  maximum_quantity?: number | null;
+  total_qty: number;
+  households: number;
+  order_count: number;
+  progress_pct: number;
+  moq_reached: boolean;
+  shop_price: number;
+  current_unit_price: number;
+  total_order_value: number;
+  next_tier_qty?: number | null;
+  next_tier_price?: number | null;
+  opens_at?: string | null;
+  closes_at?: string | null;
+  target_reached_at?: string | null;
+  additional_collection_days: number;
+  extension_count: number;
+  max_extension_count: number;
+  max_extension_deadline?: string | null;
+  expected_delivery_hours: number;
+  expected_delivery_at?: string | null;
+  decision_deadline?: string | null;
+  supplier_decision?: string | null;
+  supplier_decision_at?: string | null;
+  cancellation_reason?: string | null;
+  instructions?: string | null;
+  orders?: SupplierPoolOrderSummary[];
+}
+
+export interface CreateSupplierPoolInput {
+  supplier_product_id: string | number;
+  brand?: string;
+  cluster_id?: string | number;
+  village?: string;
+  minimum_quantity: number;
+  maximum_quantity: number;
+  quantity_unit?: string;
+  collection_duration_days: number;
+  additional_collection_days?: number;
+  max_extension_count?: number;
+  expected_delivery_hours?: number;
+  instructions?: string;
+}
+
+export interface SupplierCancellation {
+  id: string | number;
+  pool_id: string | number;
+  reason: string;
+  decision_type: string;
+  released_orders: number;
+  created_at: string;
+}
+
+export async function fetchSupplierPools(state?: string) {
+  const q = state && state !== 'ALL' ? `?state=${encodeURIComponent(state)}` : '';
+  return api<{ pools: SupplierPool[] }>(`/api/supplier/pools${q}`);
+}
+
+export async function createSupplierPool(payload: CreateSupplierPoolInput) {
+  return api<{ ok: boolean; pool: SupplierPool }>('/api/supplier/pools', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export async function confirmSupplierPool(poolId: string | number, expectedDeliveryAt?: string) {
+  return api<{ ok: boolean; pool: SupplierPool }>(`/api/supplier/pools/${poolId}/confirm`, {
+    method: 'POST',
+    body: expectedDeliveryAt ? { expected_delivery_at: expectedDeliveryAt } : {},
+  });
+}
+
+export async function extendSupplierPool(poolId: string | number, reason: string, additionalDays: number) {
+  return api<{ ok: boolean; pool: SupplierPool }>(`/api/supplier/pools/${poolId}/extend`, {
+    method: 'POST',
+    body: { reason, additional_days: additionalDays },
+  });
+}
+
+export async function cancelSupplierPool(poolId: string | number, reason: string) {
+  return api<{ ok: boolean; pool: SupplierPool; released_orders: number }>(`/api/supplier/pools/${poolId}/cancel`, {
+    method: 'POST',
+    body: { reason },
+  });
+}
+
+export async function updatePoolDeliveryStage(poolId: string | number, stage: 'PREPARING' | 'DISPATCHED' | 'DELIVERED_TO_PICKUP_POINT') {
+  return api<{ ok: boolean; pool: SupplierPool }>(`/api/supplier/pools/${poolId}/delivery-stage`, {
+    method: 'POST',
+    body: { stage },
+  });
+}
+
+export async function fetchSupplierCancellations() {
+  return api<{ cancellations: SupplierCancellation[] }>('/api/supplier/cancellations');
+}

@@ -138,6 +138,10 @@ class TestSupplierCatalogueAndFulfilment(unittest.TestCase):
         self.assertEqual(m.status_code, 200)
         pool_id = m.json()["pool_id"]
 
+        # Top up villager wallets before joining
+        self.assertEqual(self.client.post("/api/wallet/topup", headers=self.v1_headers, json={"amount": 10000}).status_code, 200)
+        self.assertEqual(self.client.post("/api/wallet/topup", headers=self.v2_headers, json={"amount": 10000}).status_code, 200)
+
         # Villager 1 orders 30L, Villager 2 orders 25L -> total 55L (hits 50-99 tier = ₹50/L)
         j1 = self.client.post(f"/api/pools/{pool_id}/join", headers=self.v1_headers, json={"qty": 30})
         j2 = self.client.post(f"/api/pools/{pool_id}/join", headers=self.v2_headers, json={"qty": 25})
@@ -217,6 +221,7 @@ class TestSupplierCatalogueAndFulfilment(unittest.TestCase):
             "available_stock": 100, "pricing_tiers": [{"min_qty": 1, "max_qty": None, "price_per_unit": 450}],
         }).json()["product"]
 
+        self.assertEqual(self.client.post("/api/wallet/topup", headers=self.v1_headers, json={"amount": 10000}).status_code, 200)
         m = self.client.post("/api/pools/match", headers=self.v1_headers, json={"product_id": p_unver["product_id"], "brand": "Local"})
         pool_id = m.json()["pool_id"]
         self.client.post(f"/api/pools/{pool_id}/join", headers=self.v1_headers, json={"qty": 10})

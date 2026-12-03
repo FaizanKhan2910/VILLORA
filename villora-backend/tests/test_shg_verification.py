@@ -97,7 +97,8 @@ class TestShgVerificationDashboard(unittest.TestCase):
                 parsed = urlparse(path)
                 qs = {k: v[0] for k, v in parse_qs(parsed.query).items()}
                 auth_header = (headers or {}).get("Authorization")
-                for route in onboarding_router.routes:
+                from app.routes_wallet import router as wallet_router
+                for route in [*onboarding_router.routes, *wallet_router.routes]:
                     if not isinstance(route, APIRoute) or method not in route.methods:
                         continue
                     pattern = "^" + re.sub(r"\{([^}]+)\}", r"(?P<\1>[^/]+)", route.path) + "$"
@@ -164,7 +165,8 @@ class TestShgVerificationDashboard(unittest.TestCase):
         dup = self.client.post("/api/verification/1001/approve", headers=h_jr, json={"notes": "Again"})
         self.assertEqual(dup.status_code, 409)
 
-        # Verified villager can join pool 1
+        # Verified villager tops up wallet and can join pool 1
+        self.assertEqual(self.client.post("/api/wallet/topup", headers=h_vil, json={"amount": 2000}).status_code, 200)
         j1 = self.client.post("/api/villager/pools/1/join", headers=h_vil, json={"qty": 4})
         self.assertEqual(j1.status_code, 200, j1.text)
 

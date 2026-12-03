@@ -230,6 +230,48 @@ def seed(d):
     d.products.bulk_write([_upsert(p) for p in PRODUCTS])
     d.suppliers.bulk_write([_upsert(s) for s in SUPPLIERS])
     d.supplier_products.bulk_write([_upsert(sp) for sp in SUPPLIER_PRODUCTS])
+
+    # Seed primary SHG group & initial members for Chinnapura
+    d.shg_groups.update_one(
+        {"_id": 1},
+        {
+            "$set": {
+                "shg_code": "SHG-CHN-01",
+                "name": "Chinnapura Mahila SHG",
+                "village_id": 1,
+                "village_name": "Chinnapura",
+                "gram_panchayat": "Chinnapura Gram Panchayat",
+                "district": "Kolar",
+                "coordinator_user_id": 3,
+                "coordinator_name": hh_list[1]["name"],
+                "coordinator_role": "SHG Coordinator",
+                "contact_number": hh_list[1]["phone"],
+                "verification_status": "VERIFIED",
+                "meeting_schedule": "Every Tuesday, 4:00 PM",
+                "description": "Primary women's Self-Help Group coordinating household verification and collective pooling in Chinnapura.",
+                "is_active": True,
+            }
+        },
+        upsert=True,
+    )
+    d.shg_members.update_one(
+        {"_id": 1},
+        {
+            "$set": {
+                "shg_id": 1,
+                "user_id": 3,
+                "member_code": "SHG-MEM-001",
+                "name": hh_list[1]["name"],
+                "phone": hh_list[1]["phone"],
+                "shg_role": "COORDINATOR",
+                "status": "ACTIVE",
+                "can_verify": True,
+                "can_manage_members": True,
+            }
+        },
+        upsert=True,
+    )
+
     # $setOnInsert for state: re-seeding never reopens a pool that is already bidding or awarded.
     d.pools.update_one({"_id": POOL["_id"]}, {"$set": {k: v for k, v in POOL.items() if k != "_id"},
                                               "$setOnInsert": {"state": "open", "cluster_id": 1, "village_id": 1}}, upsert=True)

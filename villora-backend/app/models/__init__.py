@@ -36,7 +36,7 @@ from .identity import (
     VerificationAuditEntry,
     VillageDoc,
 )
-from .pool import OrderLineContract, OrderLineDoc, PoolContract, PoolDoc
+from .pool import OrderLineContract, OrderLineDoc, PoolContract, PoolDoc, PoolExtensionEntry
 from .settlement import (
     DeliveryDoc,
     LedgerEntryDoc,
@@ -48,6 +48,15 @@ from .settlement import (
     verify_pickup_otp,
 )
 from .validators import COLLECTION_VALIDATORS, apply_collection_validators
+from .wallet import (
+    WalletDoc,
+    WalletStatus,
+    WalletTransactionDoc,
+    WalletTxStatus,
+    WalletTxType,
+    paise_to_rupees,
+    rupees_to_paise,
+)
 
 __all__ = [
     "AwardContract",

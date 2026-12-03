@@ -16,7 +16,7 @@ from .onboarding import (
 )
 from ..auth import sanitize_user
 
-LIVE_ORDER_STATUSES = ["held", "charged"]
+LIVE_ORDER_STATUSES = ["held", "confirmed", "in_delivery", "delivered", "completed", "charged"]
 
 
 def _pool_baskets_map(d: Database, pool_ids: list[Any]) -> dict[Any, tuple[float, int, int]]:
@@ -54,20 +54,32 @@ def list_villager_pools(d: Database, village_name: Optional[str] = None) -> list
         cur_price = unit_price(tiers, q)
         nq, npz = next_tier(tiers, q)
         remaining = max(0.0, round(nq - q, 2)) if nq is not None else None
+        moq = float(p.get("minimum_demand", 0))
         items.append({
             "id": str(p["_id"]) if isinstance(p["_id"], ObjectId) else p["_id"],
             "village": p.get("village"),
             "cluster_id": str(p["cluster_id"]) if isinstance(p.get("cluster_id"), ObjectId) else p.get("cluster_id"),
             "product_id": str(p["product_id"]) if isinstance(p["product_id"], ObjectId) else p["product_id"],
+            "supplier_id": str(p["supplier_id"]) if isinstance(p.get("supplier_id"), ObjectId) else p.get("supplier_id"),
             "product": prod.get("name_en") or prod.get("name"),
             "product_kn": prod.get("name_kn"),
             "brand": p.get("brand") or prod.get("brand") or "Standard",
             "category": prod.get("category", "groceries"),
-            "unit": prod.get("unit", "unit"),
+            "unit": p.get("quantity_unit") or prod.get("unit", "unit"),
             "images": prod.get("images", []),
             "state": str(p.get("state", "open")).upper(),
             "opens_at": p.get("opens_at"),
             "closes_at": p.get("closes_at"),
+            "minimum_quantity": moq,
+            "maximum_quantity": p.get("maximum_demand"),
+            "progress_pct": round(min(100.0, (q / moq) * 100), 1) if moq > 0 else 100.0,
+            "moq_reached": q >= moq if moq > 0 else True,
+            "target_reached_at": p.get("target_reached_at"),
+            "additional_collection_days": p.get("additional_collection_days", 0),
+            "supplier_decision": p.get("supplier_decision"),
+            "expected_delivery_at": p.get("expected_delivery_at"),
+            "delivery_stage": p.get("delivery_stage"),
+            "instructions": p.get("instructions"),
             "shop_price": p.get("shop_price"),
             "total_qty": q,
             "households": n,
@@ -115,14 +127,18 @@ def list_family_orders(d: Database, user: dict[str, Any], family: Optional[dict[
             "limit_price": o["limit_price"],
             "shop_price": p.get("shop_price", o["limit_price"]),
             "hold_amount": o["hold"],
+            "reserved_amount": o["hold"] if o["status"] in ("held", "confirmed", "in_delivery") else 0,
+            "final_amount": o.get("final_amount") or o.get("charged", 0),
             "charged_amount": o.get("charged", 0),
             "refunded_amount": o.get("refunded", 0),
             "expected_unit_price": unit_price(p.get("tiers", []), o["qty"]) or p.get("shop_price"),
-            "final_unit_price": eff_price,
+            "final_unit_price": eff_price or o.get("unit_price_snapshot"),
             "status": o["status"],
             "pool_state": str(p.get("state", "open")).upper(),
-            "payment_status": "refunded" if o["status"] == "refunded" else ("charged" if o["status"] == "charged" else "held"),
-            "delivery_status": deliv.get("delivery_status") if deliv else ("PENDING" if o["status"] == "charged" else None),
+            "expected_delivery_at": p.get("expected_delivery_at"),
+            "delivery_stage": p.get("delivery_stage"),
+            "payment_status": "refunded" if o["status"] in ("refunded", "cancelled") else ("captured" if o["status"] in ("charged", "completed") else "reserved"),
+            "delivery_status": deliv.get("delivery_status") if deliv else ("PENDING" if o["status"] in ("charged", "confirmed", "in_delivery") else None),
             "delivery_id": str(deliv["_id"]) if deliv and isinstance(deliv.get("_id"), ObjectId) else (deliv.get("_id") if deliv else None),
             "pickup_otp": deliv.get("pickup_otp_demo") if deliv and deliv.get("delivery_status") != "DELIVERED" else None,
             "pickup_location": deliv.get("delivery_location") if deliv else (f"{p.get('village', 'Village')} Collection Point" if o["status"] == "charged" else None),
