@@ -146,6 +146,15 @@ def order_detail(
     return catalog.get_order_detail(d, user, order_id)
 
 
+@router.get("/orders/{order_id}/invoice")
+def order_invoice(
+    order_id: str,
+    user: dict[str, Any] = Depends(auth.get_current_user),
+    d: Database = Depends(db.get_db),
+):
+    return catalog.get_order_invoice(d, user, order_id)
+
+
 @router.post("/orders/{order_id}/cancel")
 def cancel_order(
     order_id: str,

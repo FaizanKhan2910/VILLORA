@@ -112,6 +112,10 @@ class DeliveryDoc(MongoModel):
     expected_delivery_at: Optional[datetime] = None
     delivered_at: Optional[datetime] = None
     pickup_otp_hash: Optional[str] = Field(default=None, min_length=32, max_length=128)
+    otp_expires_at: Optional[datetime] = None
+    otp_attempts: int = Field(default=0, ge=0)
+    otp_locked_until: Optional[datetime] = None
+    otp_last_attempt_at: Optional[datetime] = None
     otp_verified_at: Optional[datetime] = None
     otp_verified_by: Optional[EntityId] = None
     complaint_status: ComplaintStatus = Field(default=ComplaintStatus.NONE)

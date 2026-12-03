@@ -121,23 +121,4 @@ export const livePoolClient: PoolClient = {
       window.clearInterval(timer);
     };
   },
-
-  async commitBid(poolId: number, supplierId: number, hash: string): Promise<void> {
-    await api(`/api/pools/${poolId}/bids/commit`, {
-      method: 'POST',
-      body: { supplier_id: supplierId, commit_hash: hash },
-    });
-  },
-
-  async revealBid(
-    poolId: number,
-    supplierId: number,
-    bid: unknown,
-    nonce: string
-  ): Promise<{ valid: boolean }> {
-    return api<{ valid: boolean }>(`/api/pools/${poolId}/bids/reveal`, {
-      method: 'POST',
-      body: { supplier_id: supplierId, bid, nonce },
-    });
-  },
 };

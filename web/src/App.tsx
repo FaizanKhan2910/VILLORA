@@ -9,6 +9,7 @@ import { getDashboardPathForUser, getUserRoleCategory } from './components/Dashb
 import { navigate, useRoute } from './lib/router';
 import type { AppLanguage } from './data/i18n';
 import { CatalogPage } from './pages/CatalogPage';
+import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { LandingPage } from './pages/LandingPage';
 import { BabajiAssistant } from './components/babaji/BabajiAssistant';
 import { PoolPage } from './pages/PoolPage';
@@ -88,7 +89,8 @@ export function App() {
     route.name === 'product' ||
     route.name === 'dashboard' ||
     route.name === 'supplier' ||
-    route.name === 'verifier';
+    route.name === 'verifier' ||
+    route.name === 'admin';
 
   const handleAppLangChange = (next: AppLanguage) => {
     setAppLang(next);
@@ -149,7 +151,9 @@ export function App() {
         const homeDash = getDashboardPathForUser(user);
         if (route.name === 'supplier' && roleCat !== 'supplier') {
           navigate(homeDash, true);
-        } else if (route.name === 'verifier' && roleCat !== 'leader') {
+        } else if (route.name === 'verifier' && roleCat !== 'leader' && roleCat !== 'admin') {
+          navigate(homeDash, true);
+        } else if (route.name === 'admin' && roleCat !== 'admin') {
           navigate(homeDash, true);
         } else if (route.name === 'dashboard' && roleCat !== 'member') {
           navigate(homeDash, true);
@@ -197,6 +201,8 @@ export function App() {
           onNavigate={goTo}
         />
       );
+    } else if (roleCat === 'admin') {
+      pageContent = <AdminDashboardPage onNavigate={goTo} />;
     } else if (roleCat === 'leader') {
       pageContent = <VerifierDashboardPage lang={appLang} onNavigate={goTo} />;
     } else {
@@ -229,6 +235,32 @@ export function App() {
           onNavigate={goTo}
         />
       );
+    }
+  } else if (route.name === 'admin') {
+    const currentUser = getAuthUser();
+    const roleCat = getUserRoleCategory(currentUser);
+    if (currentUser && roleCat !== 'admin') {
+      if (roleCat === 'supplier') {
+        pageContent = (
+          <SupplierDashboardPage
+            lang={appLang}
+            onLangChange={handleAppLangChange}
+            onNavigate={goTo}
+          />
+        );
+      } else if (roleCat === 'leader') {
+        pageContent = <VerifierDashboardPage lang={appLang} onNavigate={goTo} />;
+      } else {
+        pageContent = (
+          <VillagerDashboardPage
+            lang={appLang}
+            onLangChange={handleAppLangChange}
+            onNavigate={goTo}
+          />
+        );
+      }
+    } else {
+      pageContent = <AdminDashboardPage onNavigate={goTo} />;
     }
   } else if (route.name === 'catalog') {
     pageContent = (

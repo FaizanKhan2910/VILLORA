@@ -7,7 +7,7 @@ import '../styles/dashboard.css';
 import type { Language } from '../types/scene';
 import { Chip } from '../ui';
 
-type DashboardTargetRole = 'member' | 'supplier' | 'leader';
+type DashboardTargetRole = 'member' | 'supplier' | 'leader' | 'admin';
 
 interface DashboardOption {
   role: DashboardTargetRole;
@@ -26,13 +26,15 @@ interface DashboardSwitcherProps {
 
 export function getUserRoleCategory(user: UserSummary | null): DashboardTargetRole {
   const upper = (user?.role ?? 'VILLAGER').toUpperCase();
-  if (upper === 'CAPTAIN' || upper === 'ADMIN' || upper === 'SHG' || upper === 'GRAM_SEVAK') return 'leader';
+  if (upper === 'ADMIN') return 'admin';
+  if (upper === 'CAPTAIN' || upper === 'SHG' || upper === 'GRAM_SEVAK') return 'leader';
   if (upper === 'SUPPLIER' || Boolean(user?.supplier_id)) return 'supplier';
   return 'member';
 }
 
 export function getDashboardPathForUser(user: UserSummary | null): string {
   const cat = getUserRoleCategory(user);
+  if (cat === 'admin') return '/admin';
   if (cat === 'supplier') return '/supplier';
   if (cat === 'leader') return '/verifier';
   return '/dashboard';
@@ -124,6 +126,15 @@ export function DashboardSwitcher({ lang, onNavigate }: DashboardSwitcherProps) 
       desc: t.dashLeaderDesc,
       chip: t.dashLeaderChip,
       color: '#38bdf8',
+      icon: ShieldCheck,
+    },
+    admin: {
+      role: 'admin',
+      path: '/admin',
+      title: 'Admin Console',
+      desc: 'Platform oversight & governance',
+      chip: 'ADMIN',
+      color: '#10b981',
       icon: ShieldCheck,
     },
   };

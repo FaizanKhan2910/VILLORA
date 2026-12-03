@@ -15,6 +15,7 @@ import {
   createSupplierPool,
   extendSupplierPool,
   updatePoolDeliveryStage,
+  verifyDeliveryPickupOtp,
   type SupplierCancellation,
   type SupplierPool,
   type SupplierProduct,
@@ -91,8 +92,35 @@ export function SupplierPoolsTab({
   const [extendReason, setExtendReason] = useState('');
   const [cancelTarget, setCancelTarget] = useState<SupplierPool | null>(null);
   const [cancelReason, setCancelReason] = useState('');
+  const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
 
   const selectedProduct = products.find((p) => String(p.id) === selectedSpId) || activeProducts[0];
+
+  const handleVerifyOtp = async (deliveryId: string | number) => {
+    const key = String(deliveryId);
+    const otp = (otpInputs[key] || '').trim();
+    if (!otp) {
+      onError('Enter the 6-digit pickup OTP shown on the villager order.');
+      return;
+    }
+    onError(null);
+    onNotice(null);
+    setBusy(true);
+    try {
+      const res = await verifyDeliveryPickupOtp(deliveryId, otp);
+      const extra =
+        res.pool_progress.all_delivered && res.released_70_amount > 0
+          ? ` All households delivered — 70% (₹${res.released_70_amount}) released!`
+          : '';
+      onNotice(`Pickup OTP verified! (${res.pool_progress.delivered}/${res.pool_progress.total} delivered).${extra}`);
+      setOtpInputs((prev) => ({ ...prev, [key]: '' }));
+      await onRefresh();
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'OTP verification failed');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleCreatePool = async (e: FormEvent) => {
     e.preventDefault();
@@ -470,7 +498,7 @@ export function SupplierPoolsTab({
                     </button>
                   ))}
                   <span style={{ fontSize: '0.78rem', color: '#64748b' }}>
-                    (Pickup completion requires household OTP in Deliveries tab)
+                    (Expand orders below or use Active Deliveries tab to enter household OTP)
                   </span>
                 </div>
               )}
@@ -489,18 +517,48 @@ export function SupplierPoolsTab({
                           <th style={{ padding: '6px 8px' }}>Final Value</th>
                           <th style={{ padding: '6px 8px' }}>Order Status</th>
                           <th style={{ padding: '6px 8px' }}>Delivery</th>
+                          <th style={{ padding: '6px 8px' }}>Confirm Delivery (OTP)</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {p.orders.map((ord) => (
-                          <tr key={String(ord.order_id)} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                            <td style={{ padding: '6px 8px' }}>{ord.household_name}</td>
-                            <td style={{ padding: '6px 8px' }}>{ord.qty} {ord.unit}</td>
-                            <td style={{ padding: '6px 8px' }}>₹{ord.final_amount}</td>
-                            <td style={{ padding: '6px 8px' }}>{ord.status.toUpperCase()}</td>
-                            <td style={{ padding: '6px 8px' }}>{ord.delivery_status || '—'}</td>
-                          </tr>
-                        ))}
+                        {p.orders.map((ord) => {
+                          const did = ord.delivery_id != null ? String(ord.delivery_id) : '';
+                          const isDelivered = ord.delivery_status === 'DELIVERED';
+                          return (
+                            <tr key={String(ord.order_id)} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                              <td style={{ padding: '6px 8px' }}>{ord.household_name}</td>
+                              <td style={{ padding: '6px 8px' }}>{ord.qty} {ord.unit}</td>
+                              <td style={{ padding: '6px 8px' }}>₹{ord.final_amount}</td>
+                              <td style={{ padding: '6px 8px' }}>{ord.status.toUpperCase()}</td>
+                              <td style={{ padding: '6px 8px' }}>{ord.delivery_status || '—'}</td>
+                              <td style={{ padding: '6px 8px' }}>
+                                {isDelivered ? (
+                                  <span style={{ color: '#15803d', fontWeight: 600 }}>Verified &amp; Delivered</span>
+                                ) : did ? (
+                                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                                    <input
+                                      className="hs-input"
+                                      style={{ maxWidth: 115, padding: '4px 8px' }}
+                                      placeholder="6-digit OTP"
+                                      value={otpInputs[did] ?? ''}
+                                      onChange={(e) => setOtpInputs((prev) => ({ ...prev, [did]: e.target.value }))}
+                                    />
+                                    <button
+                                      type="button"
+                                      className="hs-btn hs-btn-primary hs-btn-sm"
+                                      disabled={busy}
+                                      onClick={() => void handleVerifyOtp(ord.delivery_id!)}
+                                    >
+                                      Verify OTP
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <span style={{ color: '#94a3b8' }}>—</span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   )}
