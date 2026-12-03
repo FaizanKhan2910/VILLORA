@@ -1,12 +1,19 @@
 """Drives one full pool through the API. Run: python scripts/golden_path.py  (BASE_URL=http://localhost:8000 to hit a live server)"""
-import os, sys, tempfile
+import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 BASE = os.environ.get("BASE_URL")
 if BASE:
     import httpx
     client = httpx.Client(base_url=BASE)
 else:
-    os.environ["DB_PATH"] = os.path.join(tempfile.mkdtemp(), "golden.db")
+    import warnings
+    warnings.filterwarnings("ignore", message=".*httpx.*")   # harmless starlette TestClient notice
+    os.environ["MONGO_DB"] = os.environ.get("GOLDEN_DB", "villora_golden")   # throwaway db; never your real 'villora' data
+    from app import db
+    try:
+        db.ping()
+    except db.MongoUnavailable as e:
+        sys.exit(f"ERROR: {e}")
     from fastapi.testclient import TestClient
     from app.main import app
     client = TestClient(app)
@@ -43,9 +50,16 @@ check(res["state"] == "AWARDED" and res["supplier"] == "Tumkur Mill", "lowest va
 orders = ok(client.get("/api/pools/1/orders"))
 o = orders[0]
 check(o["status"] == "charged" and abs(o["charged"] + o["refunded"] - o["hold"]) < 0.01 and o["refunded"] > 0, "charged winning price and refunded the difference")
+if not BASE:                                                   # 40 simultaneous appends must still form one unbroken chain
+    from concurrent.futures import ThreadPoolExecutor
+    import app.db as d, app.ledger as L
+    with ThreadPoolExecutor(20) as ex:
+        list(ex.map(lambda i: L.append(d.database(), "stress", {"i": i}), range(40)))
+    seqs = [r["seq"] for r in d.database().ledger.find({}, {"seq": 1}).sort("seq", 1)]
+    check(seqs == list(range(1, len(seqs) + 1)), "concurrent ledger appends: no gaps, no duplicate seq")
 check(ok(client.get("/api/ledger/verify"))["ok"], "ledger verifies")
 if not BASE:                                                   # tamper test edits the local test database
     import app.db as d
-    c = d.conn(); c.execute("UPDATE ledger SET payload='{\"tampered\":1}' WHERE id=3"); c.commit(); c.close()
+    d.database().ledger.update_one({"seq": 3}, {"$set": {"payload": {"tampered": 1}}})
     check(ok(client.get("/api/ledger/verify"))["ok"] is False, "ledger detects tampering")
 print("GOLDEN PATH GREEN")
