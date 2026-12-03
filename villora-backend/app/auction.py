@@ -2,7 +2,7 @@ import json
 
 
 def canon(d):
-    return json.dumps(d, sort_keys=True, separators=(",", ":"))
+    return json.dumps(d, sort_keys=True, separators=(",", ":"), default=str)
 
 
 def unit_price(tiers, qty):

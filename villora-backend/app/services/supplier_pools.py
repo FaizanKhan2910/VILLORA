@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from pymongo import ReturnDocument
 from pymongo.client_session import ClientSession
 from pymongo.database import Database
+from pymongo.errors import DuplicateKeyError
 
 from .. import auth, db, ledger
 from ..auction import next_tier, unit_price
@@ -199,21 +200,32 @@ def create_supplier_pool(
         )
         d.supplier_products.update_one({"_id": sp["_id"]}, {"$set": {"product_id": master_pid}})
 
-    # Prevent duplicate active pools for same supplier + product + brand + cluster
-    dup_query: dict[str, Any] = {
-        "supplier_id": sup["_id"],
+    now = datetime.now(timezone.utc)
+
+    # Check for any active pool for (product_id, brand, cluster_id)
+    cluster_dup_query: dict[str, Any] = {
         "product_id": master_pid,
         "brand": brand,
         "state": {"$in": ACTIVE_SUPPLIER_POOL_STATES},
     }
     if cid is not None:
-        dup_query["cluster_id"] = cid
+        cluster_dup_query["cluster_id"] = cid
     else:
-        dup_query["village"] = village_name
-    if d.pools.find_one(dup_query):
-        raise HTTPException(409, "An active pool already exists for this product, brand, and cluster")
+        cluster_dup_query["village"] = village_name
 
-    now = datetime.now(timezone.utc)
+    existing_pool = d.pools.find_one(cluster_dup_query)
+    if existing_pool:
+        is_legacy_orphan = (
+            existing_pool.get("supplier_id") is None
+            and not existing_pool.get("created_by_supplier")
+        )
+        if is_legacy_orphan and d.orders.count_documents({"pool_id": existing_pool["_id"]}) == 0:
+            d.pools.update_one(
+                {"_id": existing_pool["_id"]},
+                {"$set": {"state": "cancelled", "updated_at": now}},
+            )
+        else:
+            raise HTTPException(409, "An active pool already exists for this product, brand, and cluster")
     opens_at = payload.get("opens_at") or now
     if isinstance(opens_at, str):
         opens_at = datetime.fromisoformat(opens_at.replace("Z", "+00:00"))
@@ -275,13 +287,16 @@ def create_supplier_pool(
         updated_at=now,
     )
     doc = pool_model.to_mongo()
-    d.pools.insert_one(doc)
+    try:
+        d.pools.insert_one(doc)
+    except DuplicateKeyError:
+        raise HTTPException(409, "An active pool already exists for this product, brand, and cluster")
     ledger.append(
         d,
         "supplier_pool_created",
         {
             "pool_id": new_pid,
-            "supplier_id": sup["_id"],
+            "supplier_id": _id_str(sup["_id"]),
             "product_id": _id_str(master_pid),
             "brand": brand,
             "village": village_name,
@@ -556,7 +571,7 @@ def confirm_pool_fulfilment(
                     supplier_id=sup["_id"],
                     award_id=aid,
                     order_line_id=o["_id"],
-                    delivery_status=DeliveryStatus.CONFIRMED,
+                    delivery_status=DeliveryStatus.PENDING,
                     delivery_location=pool.get("village"),
                     expected_delivery_at=deliv_eta,
                     pickup_otp_hash=hash_pickup_otp(otp_plain),
@@ -575,7 +590,7 @@ def confirm_pool_fulfilment(
     ledger.append(
         d,
         "supplier_pool_confirmed",
-        {"pool_id": _id_str(pid), "supplier_id": sup["_id"], "total_qty": total_qty, "final_unit_price": final_unit_price, "total_amount": res["total_amount"]},
+        {"pool_id": _id_str(pid), "supplier_id": _id_str(sup["_id"]), "total_qty": total_qty, "final_unit_price": final_unit_price, "total_amount": res["total_amount"]},
         related_pool_id=pid,
     )
     _notify_users(
@@ -660,7 +675,7 @@ def extend_pool_collection(
     ledger.append(
         d,
         "supplier_pool_extended",
-        {"pool_id": _id_str(pid), "supplier_id": sup["_id"], "new_deadline": target_deadline.isoformat(), "reason": reason.strip()},
+        {"pool_id": _id_str(pid), "supplier_id": _id_str(sup["_id"]), "new_deadline": target_deadline.isoformat(), "reason": reason.strip()},
         related_pool_id=pid,
     )
     _notify_users(
@@ -841,7 +856,7 @@ def update_pool_delivery_stage(
         {"$set": {"delivery_stage": target, "state": new_pool_state, "updated_at": now}},
     )
 
-    deliv_status = "IN_TRANSIT" if target == "DISPATCHED" else ("READY_FOR_PICKUP" if target == "DELIVERED_TO_PICKUP_POINT" else "PREPARING")
+    deliv_status = "IN_TRANSIT" if target == "DISPATCHED" else ("READY_FOR_PICKUP" if target == "DELIVERED_TO_PICKUP_POINT" else "PENDING")
     d.deliveries.update_many(
         {"pool_id": pid, "supplier_id": sup["_id"], "delivery_status": {"$nin": ["DELIVERED", "CANCELLED"]}},
         {"$set": {"delivery_status": deliv_status, "updated_at": now}},
@@ -855,7 +870,7 @@ def update_pool_delivery_stage(
     ledger.append(
         d,
         "pool_delivery_stage_updated",
-        {"pool_id": _id_str(pid), "supplier_id": sup["_id"], "stage": target},
+        {"pool_id": _id_str(pid), "supplier_id": _id_str(sup["_id"]), "stage": target},
         related_pool_id=pid,
     )
     _notify_users(

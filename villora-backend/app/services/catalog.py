@@ -625,3 +625,65 @@ def cancel_family_order(d: Database, user: dict[str, Any], order_id: str) -> dic
         "released_amount": float(order.get("hold", 0)),
         "wallet": wallet_svc.serialize_wallet(tx_out["wallet"]),
     }
+
+
+def get_order_invoice(d: Database, user: dict[str, Any], order_id_raw: str) -> dict[str, Any]:
+    """Return structured invoice details for a completed and paid family order."""
+    oid = auth.parse_entity_id(order_id_raw)
+    order = d.orders.find_one({"_id": oid})
+    if not order:
+        raise HTTPException(404, "Order not found")
+
+    fam = find_user_family(d, user["_id"])
+    owns_order = (
+        order.get("user_id") == user["_id"]
+        or (fam is not None and order.get("family_id") == fam["_id"])
+        or (fam is not None and order.get("household_id") == fam.get("household_id"))
+    )
+    if not owns_order:
+        raise HTTPException(403, "You are not authorized to access this invoice")
+
+    if str(order.get("status", "")).lower() not in ("completed", "charged"):
+        raise HTTPException(409, "Invoice is only available after delivery completion and payment capture")
+
+    pool = d.pools.find_one({"_id": order["pool_id"]}) or {}
+    prod = d.products.find_one({"_id": pool.get("product_id")}) or {}
+    sup = d.suppliers.find_one({"_id": pool.get("supplier_id")}) or {}
+    deliv = d.deliveries.find_one({"order_line_id": oid}) or {}
+    pay = d.payments.find_one({"order_line_id": oid}) or {}
+    hh = d.households.find_one({"_id": order.get("household_id")}) or {}
+    if not fam and order.get("family_id") is not None:
+        fam = d.families.find_one({"_id": order["family_id"]})
+
+    qty = float(order.get("qty", 0))
+    shop_unit = float(order.get("shop_price_snapshot") or pool.get("shop_price") or order.get("limit_price") or 0)
+    final_unit = float(order.get("unit_price_snapshot") or (float(order.get("charged", 0)) / qty if qty > 0 else shop_unit))
+    charged = float(order.get("charged") or pay.get("charged_amount") or 0)
+    refunded = float(order.get("refunded") or pay.get("refunded_amount") or 0)
+    hold_amt = float(order.get("hold") or pay.get("hold_amount") or 0)
+    savings = max(0.0, round(shop_unit * qty - charged, 2))
+    delivered_at = order.get("delivered_at") or deliv.get("delivered_at")
+
+    return {
+        "invoice_number": f"HS-INV-{str(oid)[-8:].upper()}",
+        "issued_at": (delivered_at.isoformat() if isinstance(delivered_at, datetime) else datetime.now(timezone.utc).isoformat()),
+        "order_id": str(oid),
+        "pool_id": str(order["pool_id"]),
+        "product_name": prod.get("name_en") or prod.get("name") or "Product",
+        "brand": pool.get("brand") or prod.get("brand") or "Standard",
+        "unit": order.get("unit") or pool.get("quantity_unit") or prod.get("unit") or "unit",
+        "qty": qty,
+        "shop_unit_price": shop_unit,
+        "final_unit_price": round(final_unit, 2),
+        "hold_amount": hold_amt,
+        "charged_amount": charged,
+        "refunded_amount": refunded,
+        "savings_amount": savings,
+        "payment_status": "COMPLETED",
+        "delivery_status": deliv.get("delivery_status") or "DELIVERED",
+        "delivered_at": delivered_at.isoformat() if isinstance(delivered_at, datetime) else None,
+        "pickup_location": deliv.get("delivery_location") or pool.get("village") or hh.get("village"),
+        "supplier_name": sup.get("business_name") or sup.get("name") or "Verified Supplier",
+        "family_name": (fam.get("family_name") if fam else None) or hh.get("name") or f"Household #{order.get('household_id')}",
+        "village_name": pool.get("village") or hh.get("village") or "",
+    }

@@ -162,6 +162,20 @@ class TestPhase1Stabilization(unittest.TestCase):
         r_blocked = self.client.post("/api/supplier/settlements/701/release-final", headers=self.sup_headers)
         self.assertEqual(r_blocked.status_code, 409)
 
+    def test_order_invoice_requires_completed_order_and_ownership(self):
+        self.mock_db.orders.insert_one({
+            "_id": 8801, "pool_id": 1, "household_id": 101, "family_id": 201, "user_id": 101,
+            "qty": 3, "unit": "litre", "limit_price": 60.0, "hold": 180.0,
+            "charged": 150.0, "refunded": 30.0, "unit_price_snapshot": 50.0,
+            "status": "completed", "delivered_at": datetime.now(timezone.utc),
+        })
+        r_inv = self.client.get("/api/orders/8801/invoice", headers=self.v_headers)
+        self.assertEqual(r_inv.status_code, 200)
+        data = r_inv.json()
+        self.assertEqual(data["payment_status"], "COMPLETED")
+        self.assertEqual(data["charged_amount"], 150.0)
+        self.assertEqual(data["savings_amount"], 30.0)
+
 
 if __name__ == "__main__":
     unittest.main()

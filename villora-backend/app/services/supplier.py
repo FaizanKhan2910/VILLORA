@@ -1033,11 +1033,20 @@ def verify_delivery_otp(
                 session=session,
             )
         elif order:
+            charged_val = float(order.get("final_amount") or order.get("charged") or order.get("hold", 0))
+            refunded_val = max(0.0, round(float(order.get("hold", 0)) - charged_val, 2))
             d.orders.update_one(
-                {"_id": oid, "status": {"$in": ["confirmed", "in_delivery", "charged"]}},
-                {"$set": {"status": "completed", "delivered_at": now, "updated_at": now}},
+                {"_id": oid, "status": {"$in": ["held", "confirmed", "in_delivery", "charged"]}},
+                {"$set": {"status": "completed", "charged": charged_val, "refunded": refunded_val, "delivered_at": now, "updated_at": now}},
                 session=session,
             )
+            d.payments.update_one(
+                {"order_line_id": oid},
+                {"$set": {"charged_amount": charged_val, "refunded_amount": refunded_val, "status": "charged", "updated_at": now}},
+                session=session,
+            )
+            captured_rupees = charged_val
+            released_rupees = refunded_val
 
         return {"captured": captured_rupees, "released": released_rupees}
 
