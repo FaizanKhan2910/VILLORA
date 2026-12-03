@@ -157,6 +157,13 @@ def ensure_indexes(d: Database):
         name="uniq_supplier_user",
     )
     d.suppliers.create_index([("serviceable_clusters", ASCENDING), ("is_active", ASCENDING), ("rating", DESCENDING)], name="cluster_rating_active")
+    d.suppliers.create_index([("verification_status", ASCENDING), ("is_active", ASCENDING)], name="supplier_verification_active")
+
+    # --- Supplier Catalogue & Assignments ---
+    d.supplier_products.create_index([("supplier_id", ASCENDING), ("is_active", ASCENDING)], name="sp_supplier_active")
+    d.supplier_products.create_index([("product_id", ASCENDING), ("is_active", ASCENDING), ("out_of_stock", ASCENDING)], name="sp_product_active")
+    d.supplier_assignments.create_index([("pool_id", ASCENDING), ("status", ASCENDING)], name="sa_pool_status")
+    d.supplier_assignments.create_index([("supplier_id", ASCENDING), ("status", ASCENDING), ("created_at", DESCENDING)], name="sa_supplier_status")
 
     # --- Pools ---
     d.pools.create_index([("village", ASCENDING), ("state", ASCENDING)], name="village_state")
@@ -285,7 +292,7 @@ def init(reset=False):
     if reset:
         for name in (
             "users", "clusters", "villages", "households", "families", "household_members",
-            "products", "suppliers", "pools", "orders", "bids", "awards", "payments",
+            "products", "suppliers", "supplier_products", "supplier_assignments", "pools", "orders", "bids", "awards", "payments",
             "deliveries", "ledger", "notifications", "otp_challenges", "revoked_tokens",
             "family_join_requests", "household_join_requests", "village_requests",
             "verification_audit_logs",

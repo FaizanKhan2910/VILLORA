@@ -114,8 +114,8 @@ COLLECTION_VALIDATORS: dict[str, dict[str, Any]] = {
             "properties": {
                 "village": {"bsonType": "string", "minLength": 1},
                 "shop_price": {"bsonType": ["double", "int", "decimal"], "minimum": 0, "exclusiveMinimum": True},
-                "state": {"enum": ["open", "bidding", "reveal", "awarding", "awarded", "in_delivery", "settled", "failed",
-                                   "OPEN", "BIDDING", "REVEAL", "AWARDING", "AWARDED", "IN_DELIVERY", "SETTLED", "FAILED"]},
+                "state": {"enum": ["open", "bidding", "reveal", "awarding", "matched", "pending_match", "awarded", "in_delivery", "settled", "failed",
+                                   "OPEN", "BIDDING", "REVEAL", "AWARDING", "MATCHED", "PENDING_MATCH", "AWARDED", "IN_DELIVERY", "SETTLED", "FAILED"]},
             },
         }
     },

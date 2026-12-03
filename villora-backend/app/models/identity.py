@@ -26,12 +26,22 @@ class UserDoc(MongoModel):
     email: Optional[str] = Field(default=None, max_length=254)
     password_hash: Optional[str] = Field(default=None)
     role: UserRole = Field(default=UserRole.VILLAGER)
+    roles: list[UserRole] = Field(default_factory=list)
+    supplier_id: Optional[EntityId] = None
     preferred_language: LanguageCode = Field(default=LanguageCode.KN)
     is_active: bool = Field(default=True)
     is_phone_verified: bool = Field(default=False)
     last_login_at: Optional[datetime] = None
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
+
+    @model_validator(mode="after")
+    def _sync_roles(self) -> "UserDoc":
+        if not self.roles:
+            self.roles = [self.role]
+        elif self.role not in self.roles:
+            self.roles = [self.role, *self.roles]
+        return self
 
     @field_validator("phone")
     @classmethod

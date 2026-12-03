@@ -17,6 +17,7 @@ export interface UserSummary {
   phone: string;
   email?: string | null;
   role: string;
+  roles?: string[];
   supplier_id?: number | null;
   preferred_language: AppLanguage;
   village_id?: string | number | null;
@@ -102,6 +103,8 @@ export interface VillagerOrderItem {
   status: string;
   payment_status: string;
   delivery_status?: string | null;
+  delivery_id?: string | null;
+  pickup_otp?: string | null;
   pickup_location?: string | null;
 }
 
@@ -228,6 +231,7 @@ export function saveAuthUser(user: UserSummary | null): void {
     } else {
       window.localStorage.removeItem(USER_KEY);
     }
+    window.dispatchEvent(new CustomEvent('villora:auth-changed'));
   } catch {
     // ignore storage errors
   }
@@ -306,11 +310,12 @@ export async function verifyOtp(
   phone: string,
   otp: string,
   purpose: 'register' | 'login',
-  preferred_language: AppLanguage
+  preferred_language: AppLanguage,
+  account_type: 'VILLAGER' | 'SUPPLIER' | 'SHG_LEADER' = 'VILLAGER'
 ) {
-  const res = await api<{ token: string; dashboard_state: DashboardState; next_step: string; user: UserSummary }>(
+  const res = await api<{ token: string; dashboard_state: DashboardState; next_step: string; user: UserSummary; supplier?: unknown }>(
     '/api/auth/verify-otp',
-    { method: 'POST', body: { phone, otp, purpose, preferred_language } }
+    { method: 'POST', body: { phone, otp, purpose, preferred_language, account_type } }
   );
   saveAuthToken(res.token);
   saveAuthUser(res.user);
@@ -331,6 +336,7 @@ export async function fetchRegistrationStatus() {
     dashboard_state: DashboardState;
     next_step: string;
     user: UserSummary;
+    supplier?: unknown;
     village: VillageRecord | null;
     household: HouseholdSummary | null;
     family: FamilySummary | null;

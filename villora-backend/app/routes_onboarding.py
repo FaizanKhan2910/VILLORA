@@ -30,6 +30,7 @@ class VerifyOtpIn(BaseModel):
     otp: str = Field(..., min_length=4, max_length=8)
     purpose: str = Field(default="register", pattern=r"^(register|login)$")
     preferred_language: str = Field(default="kn", pattern=r"^(kn|te|hi|en)$")
+    account_type: str = Field(default="VILLAGER", pattern=r"^(VILLAGER|SUPPLIER|SHG_LEADER)$")
 
 
 class LoginPhoneIn(BaseModel):
@@ -136,15 +137,24 @@ def auth_verify_otp(body: VerifyOtpIn, d: Database = Depends(db.get_db)):
     if body.purpose == "register":
         if user:
             raise HTTPException(409, "Mobile number is already registered. Please login instead.")
+        is_supplier_acct = body.account_type == "SUPPLIER"
+        is_leader_acct = body.account_type == "SHG_LEADER"
+        role_val = UserRole.SUPPLIER if is_supplier_acct else (UserRole.CAPTAIN if is_leader_acct else UserRole.VILLAGER)
+        roles_val = [UserRole.SUPPLIER, UserRole.VILLAGER] if is_supplier_acct else ([UserRole.CAPTAIN] if is_leader_acct else [UserRole.VILLAGER])
+        name_val = "New Supplier" if is_supplier_acct else ("SHG Leader" if is_leader_acct else "New Villager")
         u_doc = UserDoc(
-            name="New Villager",
+            name=name_val,
             phone=phone,
-            role=UserRole.VILLAGER,
+            role=role_val,
+            roles=roles_val,
             preferred_language=body.preferred_language,
             is_active=True,
             is_phone_verified=True,
             last_login_at=now,
         ).to_mongo()
+        if is_leader_acct:
+            u_doc["is_authorized_verifier"] = True
+            u_doc["can_revoke"] = True
         try:
             uid = d.users.insert_one(u_doc).inserted_id
         except DuplicateKeyError:

@@ -9,6 +9,7 @@ export type RouteMatch =
   | { name: 'pool'; poolId: number }
   | { name: 'register'; mode: 'register' | 'login' }
   | { name: 'dashboard' }
+  | { name: 'supplier' }
   | { name: 'verifier' };
 
 export function parseRoute(pathname: string): RouteMatch {
@@ -21,6 +22,9 @@ export function parseRoute(pathname: string): RouteMatch {
   }
   if (clean === '/dashboard' || clean === '/app') {
     return { name: 'dashboard' };
+  }
+  if (clean === '/supplier') {
+    return { name: 'supplier' };
   }
   if (clean === '/verifier' || clean === '/leader') {
     return { name: 'verifier' };

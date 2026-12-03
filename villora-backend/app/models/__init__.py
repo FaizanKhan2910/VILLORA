@@ -1,6 +1,12 @@
 """Public exports for Villora / Halli Santhe MongoDB schemas and canonical contracts."""
 from .auction import AwardContract, AwardDoc, BidDoc
-from .catalog import ProductDoc, SupplierDoc
+from .catalog import (
+    ProductDoc,
+    SupplierAssignmentDoc,
+    SupplierDoc,
+    SupplierPriceTier,
+    SupplierProductDoc,
+)
 from .common import (
     BidStatus,
     ComplaintStatus,
@@ -8,12 +14,14 @@ from .common import (
     DeliveryStatus,
     EntityId,
     LanguageCode,
+    MeasurementUnit,
     MongoModel,
     OrderStatus,
     PaymentStatus,
     PoolState,
     PriceTier,
     PyObjectId,
+    SupplierAssignmentStatus,
     Translations,
     UserRole,
     VerificationStatus,
@@ -58,6 +66,7 @@ __all__ = [
     "HouseholdMemberDoc",
     "LanguageCode",
     "LedgerEntryDoc",
+    "MeasurementUnit",
     "MongoModel",
     "NotificationDoc",
     "OrderLineContract",
@@ -73,7 +82,11 @@ __all__ = [
     "PriceTier",
     "ProductDoc",
     "PyObjectId",
+    "SupplierAssignmentDoc",
+    "SupplierAssignmentStatus",
     "SupplierDoc",
+    "SupplierPriceTier",
+    "SupplierProductDoc",
     "Translations",
     "UserDoc",
     "UserRole",

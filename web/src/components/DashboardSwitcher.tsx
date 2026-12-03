@@ -1,18 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, LayoutGrid, ShieldCheck, ShoppingBag } from 'lucide-react';
+import { ChevronDown, LogIn, LogOut, ShieldCheck, ShoppingBag, Store } from 'lucide-react';
 import { TRANSLATIONS } from '../data/translations';
-import { getAuthUser, hasAuthToken, logoutSession } from '../lib/onboardingApi';
+import { getAuthUser, hasAuthToken, logoutSession, type UserSummary } from '../lib/onboardingApi';
 import { navigate } from '../lib/router';
 import '../styles/dashboard.css';
 import type { Language } from '../types/scene';
-import { Button, Chip, Modal } from '../ui';
+import { Chip } from '../ui';
 
-type DashboardTargetRole = 'member' | 'leader';
+type DashboardTargetRole = 'member' | 'supplier' | 'leader';
 
 interface DashboardOption {
   role: DashboardTargetRole;
   path: string;
-  loginRole: string;
   title: string;
   desc: string;
   chip: string;
@@ -25,47 +24,38 @@ interface DashboardSwitcherProps {
   onNavigate?: (to: string) => void;
 }
 
-function normalizeUserRoleCategory(rawRole?: string): DashboardTargetRole {
-  const upper = (rawRole ?? 'VILLAGER').toUpperCase();
-  if (upper === 'CAPTAIN' || upper === 'ADMIN' || upper === 'GRAM_SEVAK') return 'leader';
+export function getUserRoleCategory(user: UserSummary | null): DashboardTargetRole {
+  const upper = (user?.role ?? 'VILLAGER').toUpperCase();
+  if (upper === 'CAPTAIN' || upper === 'ADMIN' || upper === 'SHG' || upper === 'GRAM_SEVAK') return 'leader';
+  if (upper === 'SUPPLIER' || Boolean(user?.supplier_id)) return 'supplier';
   return 'member';
 }
 
-function roleLabel(role: DashboardTargetRole, lang: Language): string {
-  const t = TRANSLATIONS[lang];
-  if (role === 'leader') return t.dashLeaderChip;
-  return t.dashUserChip;
+export function getDashboardPathForUser(user: UserSummary | null): string {
+  const cat = getUserRoleCategory(user);
+  if (cat === 'supplier') return '/supplier';
+  if (cat === 'leader') return '/verifier';
+  return '/dashboard';
 }
 
 export function DashboardSwitcher({ lang, onNavigate }: DashboardSwitcherProps) {
   const t = TRANSLATIONS[lang];
   const [open, setOpen] = useState(false);
-  const [focusedIndex, setFocusedIndex] = useState<number>(0);
-  const [switchTarget, setSwitchTarget] = useState<DashboardOption | null>(null);
+  const [, setAuthTick] = useState(0);
   const wrapRef = useRef<HTMLDivElement>(null);
 
-  const options: DashboardOption[] = [
-    {
-      role: 'member',
-      path: '/app',
-      loginRole: 'member',
-      title: t.dashUserTitle,
-      desc: t.dashUserDesc,
-      chip: t.dashUserChip,
-      color: '#5ce1a0',
-      icon: ShoppingBag,
-    },
-    {
-      role: 'leader',
-      path: '/leader',
-      loginRole: 'leader',
-      title: t.dashLeaderTitle,
-      desc: t.dashLeaderDesc,
-      chip: t.dashLeaderChip,
-      color: '#38bdf8',
-      icon: ShieldCheck,
-    },
-  ];
+  useEffect(() => {
+    const syncAuth = () => setAuthTick((n) => n + 1);
+    window.addEventListener('villora:auth-changed', syncAuth);
+    window.addEventListener('storage', syncAuth);
+    return () => {
+      window.removeEventListener('villora:auth-changed', syncAuth);
+      window.removeEventListener('storage', syncAuth);
+    };
+  }, []);
+
+  const signedIn = hasAuthToken();
+  const currentUser = signedIn ? getAuthUser() : null;
 
   const go = (to: string) => {
     if (onNavigate) {
@@ -83,21 +73,7 @@ export function DashboardSwitcher({ lang, onNavigate }: DashboardSwitcherProps) 
       }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setOpen(false);
-      } else if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        setFocusedIndex((i) => (i + 1) % options.length);
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        setFocusedIndex((i) => (i - 1 + options.length) % options.length);
-      } else if (e.key === 'Enter' && open) {
-        const chosen = options[focusedIndex];
-        if (chosen) {
-          e.preventDefault();
-          handleSelect(chosen);
-        }
-      }
+      if (e.key === 'Escape') setOpen(false);
     };
     document.addEventListener('mousedown', onOutside);
     document.addEventListener('keydown', onKey);
@@ -105,35 +81,61 @@ export function DashboardSwitcher({ lang, onNavigate }: DashboardSwitcherProps) 
       document.removeEventListener('mousedown', onOutside);
       document.removeEventListener('keydown', onKey);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, focusedIndex]);
+  }, [open]);
 
-  const handleSelect = (opt: DashboardOption) => {
+  if (!signedIn || !currentUser) {
+    return (
+      <button
+        type="button"
+        className="nav-item"
+        data-testid="navbar-login-btn"
+        onClick={() => go('/login')}
+      >
+        <LogIn size={15} aria-hidden="true" />
+        <span>Register / Login</span>
+      </button>
+    );
+  }
+
+  const roleCategory = getUserRoleCategory(currentUser);
+  const roleOptionMap: Record<DashboardTargetRole, DashboardOption> = {
+    member: {
+      role: 'member',
+      path: '/dashboard',
+      title: t.dashUserTitle,
+      desc: t.dashUserDesc,
+      chip: t.dashUserChip,
+      color: '#5ce1a0',
+      icon: ShoppingBag,
+    },
+    supplier: {
+      role: 'supplier',
+      path: '/supplier',
+      title: t.dashSupplierTitle,
+      desc: 'Catalogue, pricing & orders',
+      chip: t.dashSupplierChip,
+      color: '#f59e0b',
+      icon: Store,
+    },
+    leader: {
+      role: 'leader',
+      path: '/verifier',
+      title: t.dashLeaderTitle,
+      desc: t.dashLeaderDesc,
+      chip: t.dashLeaderChip,
+      color: '#38bdf8',
+      icon: ShieldCheck,
+    },
+  };
+
+  const activeOpt = roleOptionMap[roleCategory];
+  const Icon = activeOpt.icon;
+
+  const handleLogout = async () => {
     setOpen(false);
-    const signedIn = hasAuthToken();
-    if (!signedIn) {
-      go(`/login?role=${opt.loginRole}`);
-      return;
-    }
-    const currentUser = getAuthUser();
-    const currentCategory = normalizeUserRoleCategory(currentUser?.role);
-    if (currentCategory === opt.role) {
-      go(opt.path);
-      return;
-    }
-    setSwitchTarget(opt);
-  };
-
-  const handleConfirmSwitch = async () => {
-    if (!switchTarget) return;
-    const nextPath = `/login?role=${switchTarget.loginRole}`;
-    setSwitchTarget(null);
     await logoutSession();
-    go(nextPath);
+    go('/login');
   };
-
-  const currentUser = getAuthUser();
-  const currentRoleLabel = roleLabel(normalizeUserRoleCategory(currentUser?.role), lang);
 
   return (
     <div className="hs-switcher-wrap" ref={wrapRef}>
@@ -143,13 +145,10 @@ export function DashboardSwitcher({ lang, onNavigate }: DashboardSwitcherProps) 
         aria-expanded={open}
         aria-haspopup="menu"
         data-testid="dashboard-switcher-btn"
-        onClick={() => {
-          setFocusedIndex(0);
-          setOpen((prev) => !prev);
-        }}
+        onClick={() => setOpen((prev) => !prev)}
       >
-        <LayoutGrid size={15} aria-hidden="true" />
-        <span>{t.navDashboards}</span>
+        <Icon size={15} aria-hidden="true" />
+        <span>{activeOpt.title}</span>
         <ChevronDown
           size={14}
           style={{
@@ -169,63 +168,52 @@ export function DashboardSwitcher({ lang, onNavigate }: DashboardSwitcherProps) 
           <div
             className="hs-switcher-menu"
             role="menu"
-            aria-label={t.navDashboards}
+            aria-label={activeOpt.title}
             data-testid="dashboard-switcher-menu"
           >
-            {options.map((opt, idx) => {
-              const Icon = opt.icon;
-              return (
-                <button
-                  key={opt.role}
-                  type="button"
-                  role="menuitem"
-                  className={`hs-switcher-item ${focusedIndex === idx ? 'focused' : ''}`}
-                  data-testid={`switcher-opt-${opt.role}`}
-                  onMouseEnter={() => setFocusedIndex(idx)}
-                  onClick={() => handleSelect(opt)}
-                >
-                  <div className="hs-switcher-item-left">
-                    <span className="hs-switcher-icon" aria-hidden="true">
-                      <Icon size={17} />
-                    </span>
-                    <div>
-                      <span className="hs-switcher-title">{opt.title}</span>
-                      <span className="hs-switcher-desc">{opt.desc}</span>
-                    </div>
-                  </div>
-                  <Chip label={opt.chip} color={opt.color} />
-                </button>
-              );
-            })}
+            <button
+              key={activeOpt.role}
+              type="button"
+              role="menuitem"
+              className="hs-switcher-item focused"
+              data-testid={`switcher-opt-${activeOpt.role}`}
+              onClick={() => {
+                setOpen(false);
+                go(activeOpt.path);
+              }}
+            >
+              <div className="hs-switcher-item-left">
+                <span className="hs-switcher-icon" aria-hidden="true">
+                  <Icon size={17} />
+                </span>
+                <div>
+                  <span className="hs-switcher-title">{activeOpt.title}</span>
+                  <span className="hs-switcher-desc">{activeOpt.desc}</span>
+                </div>
+              </div>
+              <Chip label={activeOpt.chip} color={activeOpt.color} />
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              className="hs-switcher-item"
+              data-testid="switcher-logout-btn"
+              onClick={() => void handleLogout()}
+            >
+              <div className="hs-switcher-item-left">
+                <span className="hs-switcher-icon" aria-hidden="true">
+                  <LogOut size={17} />
+                </span>
+                <div>
+                  <span className="hs-switcher-title">Logout</span>
+                  <span className="hs-switcher-desc">Signed in as {currentUser.name}</span>
+                </div>
+              </div>
+            </button>
           </div>
         </>
       )}
-
-      <Modal
-        open={Boolean(switchTarget)}
-        title={t.switchAccountTitle}
-        onClose={() => setSwitchTarget(null)}
-        footer={
-          <>
-            <Button variant="secondary" size="sm" onClick={() => setSwitchTarget(null)}>
-              {t.switchAccountCancel}
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              data-testid="confirm-switch-account-btn"
-              onClick={() => void handleConfirmSwitch()}
-            >
-              {t.switchAccountConfirm}
-            </Button>
-          </>
-        }
-      >
-        {switchTarget &&
-          t.switchAccountBody
-            .replace('{current}', currentRoleLabel)
-            .replace('{target}', switchTarget.chip)}
-      </Modal>
     </div>
   );
 }

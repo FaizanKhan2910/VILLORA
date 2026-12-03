@@ -256,8 +256,16 @@ def require_verifier(user: dict[str, Any] = Depends(get_current_user)) -> dict[s
     raise HTTPException(403, "Only authorized SHG verifiers, village captains, or administrators can perform verification")
 
 
+def has_role(user: dict[str, Any], role: str) -> bool:
+    target = role.upper()
+    if str(user.get("role", "")).upper() == target:
+        return True
+    roles = user.get("roles") or []
+    return any(str(r).upper() == target for r in roles)
+
+
 def require_supplier(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
-    """Only SUPPLIER accounts may access supplier trading desk endpoints."""
-    if str(user.get("role", "")).upper() != "SUPPLIER":
-        raise HTTPException(403, "Only registered supplier accounts can access the supplier dashboard")
-    return user
+    """Only SUPPLIER accounts (including unified villager+supplier accounts) may access supplier dashboard endpoints."""
+    if has_role(user, "SUPPLIER") or user.get("supplier_id") is not None:
+        return user
+    raise HTTPException(403, "Only registered supplier accounts can access the supplier dashboard")

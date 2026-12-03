@@ -27,8 +27,14 @@ from app.main import app
 
 class _InMemoryCursor(list):
     def sort(self, key, direction=1):
+        if isinstance(key, list):
+            key, direction = key[0]
         return _InMemoryCursor(
-            sorted(self, key=lambda x: str(x.get(key, "")), reverse=(direction == -1))
+            sorted(
+                self,
+                key=lambda x: (0, x.get(key)) if isinstance(x.get(key), (int, float)) else (1, str(x.get(key, ""))),
+                reverse=(direction == -1),
+            )
         )
 
     def limit(self, n):
@@ -106,12 +112,18 @@ class _InMemoryCollection:
         matches = [r for r in self.rows if _match_doc(r, query)]
         if sort:
             key, direction = sort[0]
-            matches.sort(key=lambda x: str(x.get(key, "")), reverse=(direction == -1))
+            matches.sort(
+                key=lambda x: (0, x.get(key)) if isinstance(x.get(key), (int, float)) else (1, str(x.get(key, ""))),
+                reverse=(direction == -1),
+            )
         return dict(matches[0]) if matches else None
 
-    def find(self, query=None, projection=None):
+    def find(self, query=None, projection=None, sort=None):
         query = query or {}
-        return _InMemoryCursor([dict(r) for r in self.rows if _match_doc(r, query)])
+        cursor = _InMemoryCursor([dict(r) for r in self.rows if _match_doc(r, query)])
+        if sort:
+            cursor = cursor.sort(sort)
+        return cursor
 
     def update_one(self, query: dict[str, Any], update: dict[str, Any], upsert: bool = False, session=None):
         target = None
@@ -141,10 +153,27 @@ class _InMemoryCollection:
                     lst.append(v)
         if "$push" in update:
             for k, v in update["$push"].items():
-                target.setdefault(k, []).append(v)
+                if isinstance(v, dict) and "$each" in v:
+                    target.setdefault(k, []).extend(v["$each"])
+                else:
+                    target.setdefault(k, []).append(v)
 
         class _Res:
             modified_count = 1
+        return _Res()
+
+    def update_many(self, query: dict[str, Any], update: dict[str, Any], session=None):
+        count = 0
+        for target in self.rows:
+            if _match_doc(target, query):
+                if "$set" in update:
+                    target.update(update["$set"])
+                if "$inc" in update:
+                    for k, v in update["$inc"].items():
+                        target[k] = target.get(k, 0) + v
+                count += 1
+        class _Res:
+            modified_count = count
         return _Res()
 
     def find_one_and_update(self, query: dict[str, Any], update: dict[str, Any], return_document=None, session=None):
@@ -157,9 +186,15 @@ class _InMemoryCollection:
             return None
         if "$set" in update:
             target.update(update["$set"])
+        if "$inc" in update:
+            for k, v in update["$inc"].items():
+                target[k] = target.get(k, 0) + v
         if "$push" in update:
             for k, v in update["$push"].items():
-                target.setdefault(k, []).append(v)
+                if isinstance(v, dict) and "$each" in v:
+                    target.setdefault(k, []).extend(v["$each"])
+                else:
+                    target.setdefault(k, []).append(v)
         return dict(target)
 
     def aggregate(self, pipeline: list[dict[str, Any]]):

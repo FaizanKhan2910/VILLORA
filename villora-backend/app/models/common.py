@@ -84,10 +84,34 @@ class PoolState(str, Enum):
     BIDDING = "BIDDING"
     REVEAL = "REVEAL"
     AWARDING = "AWARDING"
+    MATCHED = "MATCHED"
+    PENDING_MATCH = "PENDING_MATCH"
     AWARDED = "AWARDED"
     IN_DELIVERY = "IN_DELIVERY"
     SETTLED = "SETTLED"
     FAILED = "FAILED"
+
+
+class MeasurementUnit(str, Enum):
+    GRAM = "gram"
+    KG = "kg"
+    LITRE = "litre"
+    ML = "ml"
+    PIECE = "piece"
+    PACKET = "packet"
+    BOX = "box"
+    DOZEN = "dozen"
+    BAG = "bag"
+    PACK = "pack"
+
+
+class SupplierAssignmentStatus(str, Enum):
+    PENDING_ACCEPTANCE = "PENDING_ACCEPTANCE"
+    ACCEPTED = "ACCEPTED"
+    REJECTED = "REJECTED"
+    IN_DELIVERY = "IN_DELIVERY"
+    COMPLETED = "COMPLETED"
+    CANCELLED = "CANCELLED"
 
 
 class OrderStatus(str, Enum):
