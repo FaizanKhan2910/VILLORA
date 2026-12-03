@@ -158,12 +158,25 @@ def ensure_indexes(d: Database):
     )
     d.suppliers.create_index([("serviceable_clusters", ASCENDING), ("is_active", ASCENDING), ("rating", DESCENDING)], name="cluster_rating_active")
     d.suppliers.create_index([("verification_status", ASCENDING), ("is_active", ASCENDING)], name="supplier_verification_active")
+    d.suppliers.create_index([("is_categorised", ASCENDING), ("supplier_category", ASCENDING), ("is_active", ASCENDING)], name="supplier_category_active")
 
     # --- Supplier Catalogue & Assignments ---
     d.supplier_products.create_index([("supplier_id", ASCENDING), ("is_active", ASCENDING)], name="sp_supplier_active")
     d.supplier_products.create_index([("product_id", ASCENDING), ("is_active", ASCENDING), ("out_of_stock", ASCENDING)], name="sp_product_active")
+    d.supplier_products.create_index([("listing_type", ASCENDING), ("is_active", ASCENDING), ("category", ASCENDING)], name="sp_listing_type_active")
     d.supplier_assignments.create_index([("pool_id", ASCENDING), ("status", ASCENDING)], name="sa_pool_status")
     d.supplier_assignments.create_index([("supplier_id", ASCENDING), ("status", ASCENDING), ("created_at", DESCENDING)], name="sa_supplier_status")
+
+    # --- Direct Farmer Orders ---
+    d.farmer_orders.create_index([("farmer_supplier_id", ASCENDING), ("status", ASCENDING), ("created_at", DESCENDING)], name="fo_farmer_status")
+    d.farmer_orders.create_index([("buyer_user_id", ASCENDING), ("created_at", DESCENDING)], name="fo_buyer_created")
+    d.farmer_orders.create_index([("produce_id", ASCENDING), ("status", ASCENDING)], name="fo_produce_status")
+    d.farmer_orders.create_index(
+        [("idempotency_key", ASCENDING), ("buyer_user_id", ASCENDING)],
+        unique=True,
+        partialFilterExpression={"idempotency_key": {"$type": "string"}},
+        name="uniq_farmer_order_idempotency",
+    )
 
     # --- Pools ---
     d.pools.create_index([("village", ASCENDING), ("state", ASCENDING)], name="village_state")
@@ -311,7 +324,7 @@ def init(reset=False):
     if reset:
         for name in (
             "users", "clusters", "villages", "households", "families", "household_members",
-            "products", "suppliers", "supplier_products", "supplier_assignments", "pools", "orders", "bids", "awards", "payments",
+            "products", "suppliers", "supplier_products", "supplier_assignments", "pools", "orders", "farmer_orders", "bids", "awards", "payments",
             "deliveries", "ledger", "notifications", "otp_challenges", "revoked_tokens",
             "wallets", "wallet_transactions", "supplier_cancellations",
             "family_join_requests", "household_join_requests", "village_requests",

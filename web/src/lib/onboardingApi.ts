@@ -19,6 +19,7 @@ export interface UserSummary {
   role: string;
   roles?: string[];
   supplier_id?: number | null;
+  is_farmer?: boolean;
   preferred_language: AppLanguage;
   village_id?: string | number | null;
   village_name?: string | null;

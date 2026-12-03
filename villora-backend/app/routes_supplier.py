@@ -26,6 +26,8 @@ class SupplierRegisterIn(BaseModel):
     available_delivery_locations: list[str] = Field(default_factory=list)
     serviceable_clusters: list[Any] = Field(default_factory=list)
     contact_info: Optional[str] = Field(default=None, max_length=250)
+    is_categorised: Optional[bool] = None
+    supplier_category: Optional[str] = Field(default=None, max_length=64)
 
 
 class SupplierVerifyIn(BaseModel):
@@ -143,9 +145,13 @@ def register_supplier_profile(
         available_delivery_locations=body.available_delivery_locations,
         serviceable_clusters=body.serviceable_clusters,
         contact_info=body.contact_info,
+        is_categorised=body.is_categorised,
+        supplier_category=body.supplier_category,
     )
     updated_user = d.users.find_one({"_id": user["_id"]})
-    return {"ok": True, "supplier": sup, "user": auth.sanitize_user(updated_user or user)}
+    user_out = auth.sanitize_user(updated_user or user)
+    user_out["is_farmer"] = supplier.is_farmer_supplier(sup)
+    return {"ok": True, "supplier": sup, "user": user_out}
 
 
 @router.get("/supplier/profile")
@@ -327,7 +333,7 @@ def discover_supplier_catalogue(
             {"_id": 1, "business_name": 1, "name": 1, "rating": 1},
         )
     ]
-    query: dict[str, Any] = {"supplier_id": {"$in": verified_ids}, "is_active": True}
+    query: dict[str, Any] = {"supplier_id": {"$in": verified_ids}, "is_active": True, "listing_type": {"$ne": "FARMER_PRODUCE"}}
     if category and category.lower() != "all":
         query["category"] = category
     rows = list(d.supplier_products.find(query).sort("_id", -1))

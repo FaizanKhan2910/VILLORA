@@ -80,6 +80,8 @@ class SupplierDoc(MongoModel):
     verified_at: Optional[datetime] = None
     rejection_reason: Optional[str] = Field(default=None, max_length=500)
     is_active: bool = Field(default=True)
+    is_categorised: bool = Field(default=False)
+    supplier_category: Optional[str] = Field(default=None, max_length=64)
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
 
@@ -139,6 +141,12 @@ class SupplierProductDoc(MongoModel):
     pricing_tiers: list[SupplierPriceTier] = Field(default_factory=list, min_length=1)
     is_active: bool = Field(default=True)
     out_of_stock: bool = Field(default=False)
+    listing_type: Optional[str] = Field(default=None, max_length=32)
+    selling_price: Optional[float] = Field(default=None, gt=0)
+    harvest_date: Optional[str] = Field(default=None, max_length=32)
+    expected_availability_date: Optional[str] = Field(default=None, max_length=32)
+    availability_status: Optional[str] = Field(default=None, max_length=32)
+    farm_location: Optional[str] = Field(default=None, max_length=160)
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
 

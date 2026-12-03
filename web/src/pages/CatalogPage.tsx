@@ -159,6 +159,35 @@ export function CatalogPage({ lang, onLangChange, onNavigate }: CatalogPageProps
             {villageName && <span className="hs-badge hs-badge-verified">{villageName}</span>}
           </div>
 
+          <div
+            style={{
+              marginTop: 12,
+              padding: '10px 14px',
+              borderRadius: 10,
+              background: '#f0fdf4',
+              border: '1px solid #bbf7d0',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 10,
+            }}
+          >
+            <div>
+              <strong style={{ color: '#15803d' }}>Direct from Farmers</strong>
+              <div style={{ fontSize: 13, color: '#334155' }}>
+                Buy fresh harvest directly from local farmers — no pool minimum required.
+              </div>
+            </div>
+            <button
+              type="button"
+              className="hs-btn hs-btn-primary hs-btn-sm"
+              onClick={() => onNavigate('/farmers-market')}
+            >
+              Browse Farm Produce
+            </button>
+          </div>
+
           <div style={{ marginTop: 14, position: 'relative' }}>
             <Search
               size={18}

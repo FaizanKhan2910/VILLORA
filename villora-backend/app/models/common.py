@@ -98,15 +98,23 @@ class PoolState(str, Enum):
     FAILED = "FAILED"
 
 
+class SupplierCategory(str, Enum):
+    FARMER = "FARMER"
+
+
 class MeasurementUnit(str, Enum):
     GRAM = "gram"
     KG = "kg"
+    QUINTAL = "quintal"
+    TON = "ton"
     LITRE = "litre"
     ML = "ml"
     PIECE = "piece"
     PACKET = "packet"
     BOX = "box"
     DOZEN = "dozen"
+    BUNCH = "bunch"
+    CRATE = "crate"
     BAG = "bag"
     PACK = "pack"
 
