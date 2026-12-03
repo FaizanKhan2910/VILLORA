@@ -10,6 +10,7 @@ from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 from . import auth, db, ledger, ws
 from .auction import next_tier, unit_price
+from .routes_admin import router as admin_router
 from .routes_catalog import router as catalog_router
 from .routes_onboarding import router as onboarding_router
 from .routes_shg import router as shg_router
@@ -304,4 +305,5 @@ app.include_router(catalog_router)
 app.include_router(supplier_router)
 app.include_router(shg_router)
 app.include_router(wallet_router)
+app.include_router(admin_router)
 app.include_router(ws.router)

@@ -296,3 +296,10 @@ def require_supplier(user: dict[str, Any] = Depends(get_current_user)) -> dict[s
     if has_role(user, "SUPPLIER") or user.get("supplier_id") is not None:
         return user
     raise HTTPException(403, "Only registered supplier accounts can access the supplier dashboard")
+
+
+def require_admin(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    """Only ADMIN accounts may access platform administration endpoints."""
+    if user.get("is_active", True) and has_role(user, "ADMIN"):
+        return user
+    raise HTTPException(403, "Only platform administrators can access this resource")

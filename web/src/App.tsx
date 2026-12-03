@@ -9,6 +9,7 @@ import { getDashboardPathForUser, getUserRoleCategory } from './components/Dashb
 import { navigate, useRoute } from './lib/router';
 import type { AppLanguage } from './data/i18n';
 import { CatalogPage } from './pages/CatalogPage';
+import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { LandingPage } from './pages/LandingPage';
 import { PoolPage } from './pages/PoolPage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
@@ -87,7 +88,8 @@ export function App() {
     route.name === 'product' ||
     route.name === 'dashboard' ||
     route.name === 'supplier' ||
-    route.name === 'verifier';
+    route.name === 'verifier' ||
+    route.name === 'admin';
 
   const handleAppLangChange = (next: AppLanguage) => {
     setAppLang(next);
@@ -148,7 +150,9 @@ export function App() {
         const homeDash = getDashboardPathForUser(user);
         if (route.name === 'supplier' && roleCat !== 'supplier') {
           navigate(homeDash, true);
-        } else if (route.name === 'verifier' && roleCat !== 'leader') {
+        } else if (route.name === 'verifier' && roleCat !== 'leader' && roleCat !== 'admin') {
+          navigate(homeDash, true);
+        } else if (route.name === 'admin' && roleCat !== 'admin') {
           navigate(homeDash, true);
         } else if (route.name === 'dashboard' && roleCat !== 'member') {
           navigate(homeDash, true);
@@ -191,6 +195,9 @@ export function App() {
         />
       );
     }
+    if (roleCat === 'admin') {
+      return <AdminDashboardPage onNavigate={goTo} />;
+    }
     if (roleCat === 'leader') {
       return <VerifierDashboardPage lang={appLang} onNavigate={goTo} />;
     }
@@ -225,6 +232,21 @@ export function App() {
         onNavigate={goTo}
       />
     );
+  }
+
+  if (route.name === 'admin') {
+    const currentUser = getAuthUser();
+    const roleCat = getUserRoleCategory(currentUser);
+    if (currentUser && roleCat !== 'admin') {
+      if (roleCat === 'supplier') {
+        return <SupplierDashboardPage lang={appLang} onLangChange={handleAppLangChange} onNavigate={goTo} />;
+      }
+      if (roleCat === 'leader') {
+        return <VerifierDashboardPage lang={appLang} onNavigate={goTo} />;
+      }
+      return <VillagerDashboardPage lang={appLang} onLangChange={handleAppLangChange} onNavigate={goTo} />;
+    }
+    return <AdminDashboardPage onNavigate={goTo} />;
   }
 
   if (route.name === 'catalog') {

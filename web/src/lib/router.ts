@@ -10,7 +10,8 @@ export type RouteMatch =
   | { name: 'register'; mode: 'register' | 'login' }
   | { name: 'dashboard' }
   | { name: 'supplier' }
-  | { name: 'verifier' };
+  | { name: 'verifier' }
+  | { name: 'admin' };
 
 export function parseRoute(pathname: string): RouteMatch {
   const clean = pathname.replace(/\/+$/, '') || '/';
@@ -28,6 +29,9 @@ export function parseRoute(pathname: string): RouteMatch {
   }
   if (clean === '/verifier' || clean === '/leader') {
     return { name: 'verifier' };
+  }
+  if (clean === '/admin') {
+    return { name: 'admin' };
   }
   if (clean === '/catalog') {
     return { name: 'catalog' };
