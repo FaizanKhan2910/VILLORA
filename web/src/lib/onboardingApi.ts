@@ -104,6 +104,7 @@ export interface VillagerOrderItem {
   expected_unit_price: number;
   final_unit_price?: number | null;
   status: string;
+  pool_state?: string;
   payment_status: string;
   delivery_status?: string | null;
   delivery_id?: string | null;
