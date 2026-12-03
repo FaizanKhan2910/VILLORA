@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'react';
-import { useRoute } from './lib/router';
+import {
+  fetchRegistrationStatus,
+  getAuthUser,
+  hasAuthToken,
+  setPostAuthRedirect,
+} from './lib/onboardingApi';
+import { navigate, useRoute } from './lib/router';
 import type { AppLanguage } from './data/i18n';
 import { CatalogPage } from './pages/CatalogPage';
 import { LandingPage } from './pages/LandingPage';
@@ -23,10 +29,19 @@ function isLegacyPoolUrl(): boolean {
  * alongside the Community Pool screen (`/pool` and `/pool/:id`).
  */
 export function App() {
-  const { route, goTo } = useRoute();
+  const { pathname, route, goTo } = useRoute();
   const [lang, setLang] = useState<Language>('en');
   const [appLang, setAppLang] = useState<AppLanguage>('kn');
   const [legacyPool, setLegacyPool] = useState<boolean>(isLegacyPoolUrl);
+  const authenticated = hasAuthToken();
+
+  const isProtectedRoute =
+    route.name === 'pool' ||
+    legacyPool ||
+    route.name === 'catalog' ||
+    route.name === 'product' ||
+    route.name === 'dashboard' ||
+    route.name === 'verifier';
 
   const handleAppLangChange = (next: AppLanguage) => {
     setAppLang(next);
@@ -55,6 +70,33 @@ export function App() {
       window.removeEventListener('hashchange', syncLegacy);
     };
   }, []);
+
+  useEffect(() => {
+    if (authenticated && !getAuthUser()) {
+      fetchRegistrationStatus().catch(() => {
+        // ignore if offline or expired
+      });
+    }
+  }, [authenticated, pathname]);
+
+  useEffect(() => {
+    if (isProtectedRoute && !authenticated) {
+      setPostAuthRedirect(legacyPool ? '/pool/1' : pathname);
+      setLegacyPool(false);
+      navigate('/login', true);
+    }
+  }, [authenticated, isProtectedRoute, legacyPool, pathname]);
+
+  if (isProtectedRoute && !authenticated) {
+    return (
+      <RegisterPage
+        initialMode="login"
+        lang={appLang}
+        onLangChange={handleAppLangChange}
+        onNavigate={goTo}
+      />
+    );
+  }
 
   if (route.name === 'register') {
     return (
@@ -125,7 +167,15 @@ export function App() {
     <LandingPage
       lang={lang}
       onLangChange={setLang}
-      onOpenPool={(poolId = 1) => goTo(`/pool/${poolId}`)}
+      onOpenPool={(poolId = 1) => {
+        const target = `/pool/${poolId}`;
+        if (!hasAuthToken()) {
+          setPostAuthRedirect(target);
+          goTo('/login');
+          return;
+        }
+        goTo(target);
+      }}
     />
   );
 }

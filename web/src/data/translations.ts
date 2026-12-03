@@ -5,6 +5,7 @@ export interface Translations {
   navOverview: string;
   navVillages: string;
   navPool: string;
+  navDashboards: string;
   navReplay: string;
   heroBadge: string;
   heroTitleStart: string;
@@ -25,6 +26,36 @@ export interface Translations {
   poolPreviewNote: string;
   webglFallbackTitle: string;
   webglFallbackSub: string;
+  // Dashboard Switcher
+  dashUserTitle: string;
+  dashUserDesc: string;
+  dashUserChip: string;
+  dashSupplierTitle: string;
+  dashSupplierDesc: string;
+  dashSupplierChip: string;
+  dashLeaderTitle: string;
+  dashLeaderDesc: string;
+  dashLeaderChip: string;
+  switchAccountTitle: string;
+  switchAccountBody: string;
+  switchAccountConfirm: string;
+  switchAccountCancel: string;
+  // Supplier Dashboard
+  supplierDesk: string;
+  supplierNavOverview: string;
+  supplierNavOpportunities: string;
+  supplierNavBids: string;
+  supplierNavDeliveries: string;
+  supplierNavPayments: string;
+  supplierOpenPools: string;
+  supplierSealedBids: string;
+  supplierWinsMonth: string;
+  supplierPayable: string;
+  supplierWinRate: string;
+  supplierNextDelivery: string;
+  prepareBid: string;
+  sealMyBid: string;
+  openMyBid: string;
 }
 
 export const TRANSLATIONS: Record<Language, Translations> = {
@@ -33,6 +64,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     navOverview: 'Overview',
     navVillages: 'Kolar Villages',
     navPool: 'Village Pool',
+    navDashboards: 'Dashboards',
     navReplay: 'Replay Intro',
     heroBadge: 'Kolar Collective · Live 3D',
     heroTitleStart: 'Our village.',
@@ -54,12 +86,41 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     poolPreviewNote: 'Village pool enrollment opens directly inside your SHG dashboard.',
     webglFallbackTitle: 'Halli Santhe — Kolar District',
     webglFallbackSub: 'Interactive 3D view requires WebGL. You can still explore all Kolar village details.',
+    dashUserTitle: 'User dashboard',
+    dashUserDesc: 'Shop with your village',
+    dashUserChip: 'Member',
+    dashSupplierTitle: 'Supplier dashboard',
+    dashSupplierDesc: 'Bid on village pools',
+    dashSupplierChip: 'Supplier',
+    dashLeaderTitle: 'SHG leader dashboard',
+    dashLeaderDesc: 'Verify and accept members',
+    dashLeaderChip: 'Leader',
+    switchAccountTitle: 'Switch account?',
+    switchAccountBody: 'You are signed in as a {current}. Switch to {target}?',
+    switchAccountConfirm: 'Switch account',
+    switchAccountCancel: 'Cancel',
+    supplierDesk: 'Supplier Trading Desk',
+    supplierNavOverview: 'Overview',
+    supplierNavOpportunities: 'Opportunities',
+    supplierNavBids: 'My bids',
+    supplierNavDeliveries: 'Deliveries',
+    supplierNavPayments: 'Payments',
+    supplierOpenPools: 'Open pools to bid on',
+    supplierSealedBids: 'Sealed bids',
+    supplierWinsMonth: 'Wins this month',
+    supplierPayable: 'Payable',
+    supplierWinRate: 'Win rate',
+    supplierNextDelivery: 'Next delivery',
+    prepareBid: 'Prepare bid',
+    sealMyBid: 'Seal my bid',
+    openMyBid: 'Open my bid',
   },
   kn: {
     brandSub: 'ಕೋಲಾರ ಜಿಲ್ಲೆ',
     navOverview: 'ಮುಖಪುಟ',
     navVillages: 'ಕೋಲಾರ ಗ್ರಾಮಗಳು',
     navPool: 'ಗ್ರಾಮದ ಗುಂಪು',
+    navDashboards: 'ಡ್ಯಾಶ್‌ಬೋರ್ಡ್‌ಗಳು',
     navReplay: 'ಮತ್ತೆ ನೋಡಿ',
     heroBadge: 'ಕೋಲಾರ ಸಾಮೂಹಿಕ ಮಾರುಕಟ್ಟೆ · 3D',
     heroTitleStart: 'ನಮ್ಮ ಹಳ್ಳಿ,',
@@ -81,5 +142,33 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     poolPreviewNote: 'ಗ್ರಾಮದ ಗುಂಪು ನೋಂದಣಿ ನಿಮ್ಮ ಸ್ವಸಹಾಯ ಸಂಘದ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್‌ನಲ್ಲಿ ತೆರೆಯುತ್ತದೆ.',
     webglFallbackTitle: 'ಹಳ್ಳಿ ಸಂತೆ — ಕೋಲಾರ ಜಿಲ್ಲೆ',
     webglFallbackSub: '3D ದೃಶ್ಯಕ್ಕೆ WebGL ಅಗತ್ಯವಿದೆ.',
+    dashUserTitle: 'ಬಳಕೆದಾರರ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್',
+    dashUserDesc: 'ನಿಮ್ಮ ಗ್ರಾಮದೊಂದಿಗೆ ಖರೀದಿಸಿ',
+    dashUserChip: 'ಸದಸ್ಯರು',
+    dashSupplierTitle: 'ಪೂರೈಕೆದಾರರ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್',
+    dashSupplierDesc: 'ಗ್ರಾಮದ ಗುಂಪುಗಳಿಗೆ ಬಿಡ್ ಮಾಡಿ',
+    dashSupplierChip: 'ಪೂರೈಕೆದಾರ',
+    dashLeaderTitle: 'SHG ನಾಯಕರ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್',
+    dashLeaderDesc: 'ಸದಸ್ಯರನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತು ಸ್ವೀಕರಿಸಿ',
+    dashLeaderChip: 'ನಾಯಕರು',
+    switchAccountTitle: 'ಖಾತೆ ಬದಲಾಯಿಸುವುದೇ?',
+    switchAccountBody: 'ನೀವು {current} ಆಗಿ ಲಾಗಿನ್ ಆಗಿದ್ದೀರಿ. {target} ಗೆ ಬದಲಾಯಿಸುವುದೇ?',
+    switchAccountConfirm: 'ಖಾತೆ ಬದಲಿಸಿ',
+    switchAccountCancel: 'ರದ್ದುಮಾಡಿ',
+    supplierDesk: 'ಪೂರೈಕೆದಾರರ ವ್ಯಾಪಾರ ಪೀಠ',
+    supplierNavOverview: 'ಅವಲೋಕನ',
+    supplierNavOpportunities: 'ಅವಕಾಶಗಳು',
+    supplierNavBids: 'ನನ್ನ ಬಿಡ್‌ಗಳು',
+    supplierNavDeliveries: 'ವಿತರಣೆಗಳು',
+    supplierNavPayments: 'ಪಾವತಿಗಳು',
+    supplierOpenPools: 'ತೆರೆದಿರುವ ಗುಂಪುಗಳು',
+    supplierSealedBids: 'ಮುಚ್ಚಿದ ಬಿಡ್‌ಗಳು',
+    supplierWinsMonth: 'ಈ ತಿಂಗಳ ಗೆಲುವುಗಳು',
+    supplierPayable: 'ಪಾವತಿಸಬೇಕಾದ ಮೊತ್ತ',
+    supplierWinRate: 'ಗೆಲುವಿನ ದರ',
+    supplierNextDelivery: 'ಮುಂದಿನ ವಿತರಣೆ',
+    prepareBid: 'ಬಿಡ್ ಸಿದ್ಧಪಡಿಸಿ',
+    sealMyBid: 'ನನ್ನ ಬಿಡ್ ಮುಚ್ಚಿ',
+    openMyBid: 'ನನ್ನ ಬಿಡ್ ತೆರೆಯಿರಿ',
   },
 };

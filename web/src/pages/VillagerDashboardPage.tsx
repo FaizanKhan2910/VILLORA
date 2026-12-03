@@ -29,11 +29,12 @@ interface VillagerDashboardPageProps {
   lang: AppLanguage;
   onLangChange: (lang: AppLanguage) => void;
   onNavigate: (to: string) => void;
+  accessNotice?: string | null;
 }
 
 type Tab = 'orders' | 'savings' | 'family' | 'notifications';
 
-export function VillagerDashboardPage({ lang, onLangChange, onNavigate }: VillagerDashboardPageProps) {
+export function VillagerDashboardPage({ lang, onLangChange, onNavigate, accessNotice }: VillagerDashboardPageProps) {
   const t = COPY[lang];
   const [data, setData] = useState<DashboardPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -232,6 +233,7 @@ export function VillagerDashboardPage({ lang, onLangChange, onNavigate }: Villag
           </div>
         )}
 
+        {accessNotice && <div className="hs-alert hs-alert-warn" role="status" data-testid="role-guard-notice">{accessNotice}</div>}
         {error && <div className="hs-alert hs-alert-error">{error}</div>}
         {voiceNote && <div className="hs-alert hs-alert-info">{voiceNote}</div>}
 

@@ -1,6 +1,7 @@
 """API routes for auth, registration, household/family onboarding, verification, and villager dashboard."""
 from __future__ import annotations
 
+import os
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
@@ -113,6 +114,10 @@ def auth_register(body: RegisterPhoneIn, d: Database = Depends(db.get_db)):
 def auth_login(body: LoginPhoneIn, d: Database = Depends(db.get_db)):
     phone = auth.normalize_indian_phone(body.phone)
     user = d.users.find_one({"phone": phone}, {"_id": 1, "is_active": 1})
+    if not user and os.environ.get("DEV", "1") == "1" and phone in auth.DEMO_SUPPLIER_USERS:
+        demo_doc = dict(auth.DEMO_SUPPLIER_USERS[phone])
+        d.users.update_one({"_id": demo_doc["_id"]}, {"$set": {k: v for k, v in demo_doc.items() if k != "_id"}}, upsert=True)
+        user = d.users.find_one({"phone": phone}, {"_id": 1, "is_active": 1})
     if not user:
         raise HTTPException(404, "Mobile number not registered. Please register first.")
     if not user.get("is_active", True):

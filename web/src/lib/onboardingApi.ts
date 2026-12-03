@@ -17,6 +17,7 @@ export interface UserSummary {
   phone: string;
   email?: string | null;
   role: string;
+  supplier_id?: number | null;
   preferred_language: AppLanguage;
   village_id?: string | number | null;
   village_name?: string | null;
@@ -217,6 +218,55 @@ export interface ShgActivity {
 }
 
 const TOKEN_KEY = 'villora_token';
+const USER_KEY = 'villora_user';
+const POST_AUTH_REDIRECT_KEY = 'villora_post_auth_redirect';
+
+export function saveAuthUser(user: UserSummary | null): void {
+  try {
+    if (user) {
+      window.localStorage.setItem(USER_KEY, JSON.stringify(user));
+    } else {
+      window.localStorage.removeItem(USER_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getAuthUser(): UserSummary | null {
+  try {
+    const raw = window.localStorage.getItem(USER_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as UserSummary;
+  } catch {
+    return null;
+  }
+}
+
+export function setPostAuthRedirect(path: string | null): void {
+  try {
+    if (path && path.startsWith('/') && path !== '/login' && path !== '/register') {
+      window.sessionStorage.setItem(POST_AUTH_REDIRECT_KEY, path);
+    } else if (path === null) {
+      window.sessionStorage.removeItem(POST_AUTH_REDIRECT_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function consumePostAuthRedirect(fallback = '/dashboard'): string {
+  try {
+    const saved = window.sessionStorage.getItem(POST_AUTH_REDIRECT_KEY);
+    window.sessionStorage.removeItem(POST_AUTH_REDIRECT_KEY);
+    if (saved && saved.startsWith('/') && saved !== '/login' && saved !== '/register') {
+      return saved;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return fallback;
+}
 
 export function saveAuthToken(token: string | null): void {
   try {
@@ -263,6 +313,7 @@ export async function verifyOtp(
     { method: 'POST', body: { phone, otp, purpose, preferred_language } }
   );
   saveAuthToken(res.token);
+  saveAuthUser(res.user);
   return res;
 }
 
@@ -271,11 +322,12 @@ export async function logoutSession() {
     await api('/api/auth/logout', { method: 'POST' });
   } finally {
     saveAuthToken(null);
+    saveAuthUser(null);
   }
 }
 
 export async function fetchRegistrationStatus() {
-  return api<{
+  const res = await api<{
     dashboard_state: DashboardState;
     next_step: string;
     user: UserSummary;
@@ -283,6 +335,8 @@ export async function fetchRegistrationStatus() {
     household: HouseholdSummary | null;
     family: FamilySummary | null;
   }>('/api/registration/status');
+  saveAuthUser(res.user);
+  return res;
 }
 
 export async function saveProfile(input: {

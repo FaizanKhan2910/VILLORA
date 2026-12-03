@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Home, Phone, Search, ShieldCheck, Users } from 'lucide-react';
 import { COPY, LANGUAGE_OPTIONS, type AppLanguage } from '../data/i18n';
 import {
+  consumePostAuthRedirect,
   createFamily,
   createHousehold,
   fetchRegistrationStatus,
@@ -83,7 +84,7 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
     fetchRegistrationStatus()
       .then((res) => {
         if (res.dashboard_state === 'FAMILY_VERIFIED' || res.next_step === 'COMPLETE') {
-          onNavigate('/dashboard');
+          onNavigate(consumePostAuthRedirect('/dashboard'));
           return;
         }
         if (res.user.name && res.user.name !== 'New Villager') {
@@ -129,8 +130,13 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
     setBusy(true);
     try {
       const res = await verifyOtp(phone, otp, mode, lang);
+      const roleUpper = (res.user.role || '').toUpperCase();
+      if (roleUpper === 'CAPTAIN' || roleUpper === 'ADMIN') {
+        onNavigate(consumePostAuthRedirect('/leader'));
+        return;
+      }
       if (res.dashboard_state === 'FAMILY_VERIFIED' || res.next_step === 'COMPLETE') {
-        onNavigate('/dashboard');
+        onNavigate(consumePostAuthRedirect('/dashboard'));
         return;
       }
       if (res.next_step === 'VILLAGE') setStep('VILLAGE');
@@ -712,7 +718,11 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
                 ? 'Your village captain or SHG coordinator will verify your family details shortly.'
                 : 'Your family is verified!'}
             </p>
-            <button type="button" className="hs-btn hs-btn-primary" onClick={() => onNavigate('/dashboard')}>
+            <button
+              type="button"
+              className="hs-btn hs-btn-primary"
+              onClick={() => onNavigate(consumePostAuthRedirect('/dashboard'))}
+            >
               <ShieldCheck size={18} />
               {t.dashboardTitle}
             </button>

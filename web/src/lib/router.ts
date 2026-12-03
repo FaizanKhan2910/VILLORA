@@ -19,10 +19,10 @@ export function parseRoute(pathname: string): RouteMatch {
   if (clean === '/login') {
     return { name: 'register', mode: 'login' };
   }
-  if (clean === '/dashboard') {
+  if (clean === '/dashboard' || clean === '/app') {
     return { name: 'dashboard' };
   }
-  if (clean === '/verifier') {
+  if (clean === '/verifier' || clean === '/leader') {
     return { name: 'verifier' };
   }
   if (clean === '/catalog') {
@@ -47,7 +47,8 @@ export function parseRoute(pathname: string): RouteMatch {
 
 export function navigate(to: string, replace = false): void {
   const target = to.startsWith('/') ? to : `/${to}`;
-  if (window.location.pathname === target) {
+  const currentFull = `${window.location.pathname}${window.location.search}`;
+  if (currentFull === target) {
     return;
   }
   if (replace) {

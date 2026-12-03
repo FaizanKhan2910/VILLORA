@@ -129,6 +129,8 @@ def seed(d):
         {"_id": 1, "name": hh_list[0]["name"], "phone": hh_list[0]["phone"], "role": "VILLAGER", "preferred_language": "kn", "village_id": 1, "village_name": "Chinnapura", "household_id": 1, "is_active": True, "is_phone_verified": True},
         {"_id": 2, "name": "Ramesh Gowda (Joint Family)", "phone": "+919800000002", "role": "VILLAGER", "preferred_language": "kn", "village_id": 1, "village_name": "Chinnapura", "household_id": 1, "is_active": True, "is_phone_verified": True},
         {"_id": 3, "name": hh_list[1]["name"], "phone": hh_list[1]["phone"], "role": "CAPTAIN", "preferred_language": "kn", "village_id": 1, "village_name": "Chinnapura", "household_id": 2, "is_active": True, "is_phone_verified": True},
+        {"_id": 4, "name": "Tumkur Mill", "phone": "+919000000005", "role": "SUPPLIER", "supplier_id": 2, "preferred_language": "kn", "village_id": 1, "village_name": "Chinnapura", "is_active": True, "is_phone_verified": True},
+        {"_id": 5, "name": "Ravi Co", "phone": "+919000000006", "role": "SUPPLIER", "supplier_id": 1, "preferred_language": "kn", "village_id": 1, "village_name": "Chinnapura", "is_active": True, "is_phone_verified": True},
     ]
     d.users.bulk_write([_upsert(u) for u in sample_users])
 

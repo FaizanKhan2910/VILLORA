@@ -12,6 +12,7 @@ import {
 import { TRANSLATIONS } from '../data/translations';
 import { VILLAGES } from '../data/villages';
 import type { Language, VillageId } from '../types/scene';
+import { DashboardSwitcher } from './DashboardSwitcher';
 
 interface TopHeaderProps {
   lang: Language;
@@ -165,6 +166,8 @@ export function TopHeader({
           <Users size={15} />
           <span>{t.navPool}</span>
         </button>
+
+        <DashboardSwitcher lang={lang} />
 
         <button
           type="button"

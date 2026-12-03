@@ -26,6 +26,11 @@ OTP_EXPIRY_SECONDS = 300
 OTP_MAX_ATTEMPTS = 5
 TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7  # 7 days
 
+DEMO_SUPPLIER_USERS: dict[str, dict[str, Any]] = {
+    "+919000000005": {"_id": 4, "name": "Tumkur Mill", "phone": "+919000000005", "role": "SUPPLIER", "supplier_id": 2, "preferred_language": "kn", "village_id": 1, "village_name": "Chinnapura", "is_active": True, "is_phone_verified": True},
+    "+919000000006": {"_id": 5, "name": "Ravi Co", "phone": "+919000000006", "role": "SUPPLIER", "supplier_id": 1, "preferred_language": "kn", "village_id": 1, "village_name": "Chinnapura", "is_active": True, "is_phone_verified": True},
+}
+
 
 def _auth_secret() -> bytes:
     secret = os.environ.get("AUTH_SECRET", "villora-halli-santhe-dev-secret-change-in-prod").encode("utf-8")
@@ -71,7 +76,10 @@ def verify_otp_hash(otp: str, stored: str) -> bool:
 def create_otp_challenge(d: Database, phone: str, purpose: str) -> dict[str, Any]:
     """Create a simulated OTP challenge. Never stores plaintext OTP in MongoDB."""
     check_rate_limit(f"otp:{phone}", max_calls=6, window_seconds=120)
-    otp = f"{secrets.randbelow(900000) + 100000}"
+    if os.environ.get("DEV", "1") == "1" and phone in DEMO_SUPPLIER_USERS:
+        otp = "1234"
+    else:
+        otp = f"{secrets.randbelow(900000) + 100000}"
     now = datetime.now(timezone.utc)
     expires_at = now + timedelta(seconds=OTP_EXPIRY_SECONDS)
     doc = {
@@ -98,6 +106,9 @@ def create_otp_challenge(d: Database, phone: str, purpose: str) -> dict[str, Any
 
 def verify_otp_challenge(d: Database, phone: str, otp: str, purpose: Optional[str] = None) -> None:
     """Verify OTP against latest active challenge with expiry and attempt limits."""
+    if os.environ.get("DEV", "1") == "1" and phone in DEMO_SUPPLIER_USERS and otp.strip() == "1234":
+        d.otp_challenges.update_many({"phone": phone, "used": False}, {"$set": {"used": True, "verified_at": datetime.now(timezone.utc)}})
+        return
     query: dict[str, Any] = {"phone": phone, "used": False}
     if purpose:
         query["purpose"] = purpose
@@ -243,3 +254,10 @@ def require_verifier(user: dict[str, Any] = Depends(get_current_user)) -> dict[s
     if is_authorized_verifier(user):
         return user
     raise HTTPException(403, "Only authorized SHG verifiers, village captains, or administrators can perform verification")
+
+
+def require_supplier(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    """Only SUPPLIER accounts may access supplier trading desk endpoints."""
+    if str(user.get("role", "")).upper() != "SUPPLIER":
+        raise HTTPException(403, "Only registered supplier accounts can access the supplier dashboard")
+    return user

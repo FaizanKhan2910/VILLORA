@@ -1,4 +1,4 @@
-import { ArrowLeft, Compass, MapPin, Sparkles, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Compass, Users } from 'lucide-react';
 import { TRANSLATIONS } from '../data/translations';
 import { VILLAGES, VILLAGE_BY_ID } from '../data/villages';
 import type { Pool } from '../types/api';
@@ -38,9 +38,9 @@ export function HeroPanel({
       <div className="hero-card">
         {isHub ? (
           <>
-            <div className="hero-badge">
-              <Sparkles size={13} />
-              <span>{t.heroBadge}</span>
+            <div className="hero-eyebrow-row">
+              <span className="hero-badge">{t.heroBadge}</span>
+              <span className="hero-eyebrow-line" aria-hidden="true" />
             </div>
 
             <h1 className="hero-title">
@@ -51,11 +51,12 @@ export function HeroPanel({
 
             <div className="hero-actions">
               <button type="button" className="btn-primary" onClick={onJoinPool}>
-                <Users size={17} />
+                <Users size={17} aria-hidden="true" />
                 <span>{t.ctaPrimary}</span>
+                <ArrowRight size={16} aria-hidden="true" />
               </button>
               <button type="button" className="btn-secondary" onClick={onExploreVillages}>
-                <Compass size={17} />
+                <Compass size={17} aria-hidden="true" />
                 <span>{t.ctaSecondary}</span>
               </button>
             </div>
@@ -92,9 +93,9 @@ export function HeroPanel({
           </>
         ) : (
           <>
-            <div className="hero-badge">
-              <MapPin size={13} />
-              <span>{village.taluk[lang]}</span>
+            <div className="hero-eyebrow-row">
+              <span className="hero-badge">{village.taluk[lang]}</span>
+              <span className="hero-eyebrow-line" aria-hidden="true" />
             </div>
 
             <h1 className="hero-title">{village.name[lang]}</h1>
@@ -111,15 +112,16 @@ export function HeroPanel({
 
             <div className="hero-actions">
               <button type="button" className="btn-primary" onClick={onJoinPool}>
-                <Users size={16} />
+                <Users size={16} aria-hidden="true" />
                 <span>{t.ctaPrimary}</span>
+                <ArrowRight size={16} aria-hidden="true" />
               </button>
               <button
                 type="button"
                 className="btn-secondary"
                 onClick={() => onSelectVillage('chinnapura')}
               >
-                <ArrowLeft size={16} />
+                <ArrowLeft size={16} aria-hidden="true" />
                 <span>{t.backToHub}</span>
               </button>
             </div>
@@ -127,7 +129,6 @@ export function HeroPanel({
         )}
 
         <div className="village-chips-section">
-          <div className="village-chips-label">{t.navVillages}</div>
           <div className="village-chips">
             {VILLAGES.filter((v) => v.id !== 'chinnapura').map((v) => (
               <button

@@ -5,6 +5,7 @@ import { SceneViewport } from '../components/SceneViewport';
 import { TopHeader } from '../components/TopHeader';
 import { TRANSLATIONS } from '../data/translations';
 import { usePool } from '../hooks/usePool';
+import { hasAuthToken, setPostAuthRedirect } from '../lib/onboardingApi';
 import { navigate } from '../lib/router';
 import type { Language, SceneController, VillageId } from '../types/scene';
 
@@ -65,9 +66,14 @@ export function LandingPage({
     setVillagesMenuOpen(false);
     if (onOpenPool) {
       onOpenPool(1);
-    } else {
-      navigate('/pool/1');
+      return;
     }
+    if (!hasAuthToken()) {
+      setPostAuthRedirect('/pool/1');
+      navigate('/login');
+      return;
+    }
+    navigate('/pool/1');
   }, [onOpenPool]);
 
   const handleExploreVillages = useCallback(() => {

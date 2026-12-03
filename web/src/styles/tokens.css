@@ -25,8 +25,22 @@
   --radius-rect: 5px;
   --radius-sm: 3px;
   --radius-pill: 999px;
+  --radius-panel: 22px;
   --header-height: 62px;
   --header-offset-top: 18px;
+
+  /* Semantic Dusk-over-Kolar Glass Dashboard Tokens (aligned with Landing Palette) */
+  --bg: #17130e;
+  --glass: rgba(34, 28, 21, 0.72);
+  --glass-strong: rgba(22, 18, 13, 0.9);
+  --glass-border: rgba(244, 198, 108, 0.24);
+  --glass-border-subtle: rgba(255, 244, 218, 0.12);
+  --text: var(--text-primary);
+  --text-dim: var(--text-secondary);
+  --gold: #e6c27a;
+  --green: #2f7d4f;
+  --red: #c8503c;
+  --amber: #d9a441;
 }
 
 *,
