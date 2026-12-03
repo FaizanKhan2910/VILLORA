@@ -7,9 +7,10 @@ import {
   History,
   Home,
   LayoutDashboard,
+  MapPin,
   RotateCcw,
-  Search,
   ShieldAlert,
+  Store,
   Users,
   XCircle,
 } from 'lucide-react';
@@ -30,6 +31,11 @@ import {
   type VerificationAuditLogItem,
   type VillageRecord,
 } from '../lib/onboardingApi';
+import {
+  fetchVerifierSuppliers,
+  verifySupplierAccount,
+  type SupplierProfile,
+} from '../lib/supplierApi';
 import '../styles/villager.css';
 
 interface VerifierDashboardPageProps {
@@ -74,12 +80,14 @@ export function VerifierDashboardPage({ lang, onNavigate }: VerifierDashboardPag
   const [overview, setOverview] = useState<ShgOverview | null>(null);
   const [families, setFamilies] = useState<PendingVerificationItem[]>([]);
   const [familiesTotal, setFamiliesTotal] = useState(0);
+  const [suppliers, setSuppliers] = useState<SupplierProfile[]>([]);
   const [historyItems, setHistoryItems] = useState<VerificationAuditLogItem[]>([]);
   const [historyTotal, setHistoryTotal] = useState(0);
   const [activity, setActivity] = useState<ShgActivity | null>(null);
   const [villages, setVillages] = useState<VillageRecord[]>([]);
 
   // Filters
+  const [entityType, setEntityType] = useState<'ALL' | 'FAMILY' | 'SUPPLIER'>('ALL');
   const [search, setSearch] = useState('');
   const [villageId, setVillageId] = useState('');
   const [sortOrder, setSortOrder] = useState<'oldest' | 'newest'>('oldest');
@@ -92,8 +100,10 @@ export function VerifierDashboardPage({ lang, onNavigate }: VerifierDashboardPag
   const [histTo, setHistTo] = useState('');
   const [histPage, setHistPage] = useState(1);
 
-  // Selected family detail & modal state
+  // Selected family / supplier detail & modal state
   const [detail, setDetail] = useState<FamilyVerificationDetail | null>(null);
+  const [selectedSupplier, setSelectedSupplier] = useState<SupplierProfile | null>(null);
+  const [supplierNotes, setSupplierNotes] = useState('');
   const [modalMode, setModalMode] = useState<'approve' | 'reject' | 'correction' | 'revoke' | null>(null);
   const [reasonCategory, setReasonCategory] = useState(REJECT_REASONS[0]);
   const [actionNotes, setActionNotes] = useState('');
@@ -134,23 +144,51 @@ export function VerifierDashboardPage({ lang, onNavigate }: VerifierDashboardPag
           rejected: 'REJECTED',
           revoked: 'REVOKED',
         };
-        const res = await fetchShgFamilies({
-          status: statusMap[tab],
-          search,
-          village_id: villageId,
-          sort_order: sortOrder,
-          page,
-          page_size: 15,
+        const supStatusMap: Record<string, string> = {
+          pending: 'PENDING',
+          verified: 'VERIFIED',
+          rejected: 'REJECTED',
+          revoked: 'SUSPENDED',
+        };
+        const [famRes, supRes] = await Promise.all([
+          entityType === 'SUPPLIER'
+            ? Promise.resolve({ items: [], total: 0 })
+            : fetchShgFamilies({
+                status: statusMap[tab],
+                search,
+                village_id: villageId,
+                sort_order: sortOrder,
+                page,
+                page_size: 15,
+              }),
+          entityType === 'FAMILY'
+            ? Promise.resolve({ suppliers: [] })
+            : fetchVerifierSuppliers(supStatusMap[tab]).catch(() => ({ suppliers: [] })),
+        ]);
+        setFamilies(famRes.items);
+        setFamiliesTotal(famRes.total);
+        const q = search.trim().toLowerCase();
+        const selectedVillage = villages.find((v) => String(v.id) === String(villageId));
+        const vName = selectedVillage?.name?.toLowerCase();
+        const filteredSups = (supRes.suppliers ?? []).filter((s) => {
+          if (q) {
+            const hay = `${s.business_name} ${s.owner_name ?? ''} ${s.mobile_number ?? ''} ${s.village_or_town ?? ''} ${s.business_category ?? ''}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          if (vName) {
+            const locs = [s.village_or_town ?? '', ...(s.available_delivery_locations ?? [])].join(' ').toLowerCase();
+            if (!locs.includes(vName)) return false;
+          }
+          return true;
         });
-        setFamilies(res.items);
-        setFamiliesTotal(res.total);
+        setSuppliers(filteredSups);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load SHG verification data');
     } finally {
       setLoading(false);
     }
-  }, [tab, search, villageId, sortOrder, page, histAction, histSearch, histFrom, histTo, histPage]);
+  }, [tab, entityType, search, villageId, villages, sortOrder, page, histAction, histSearch, histFrom, histTo, histPage]);
 
   useEffect(() => {
     loadTab();
@@ -206,6 +244,24 @@ export function VerifierDashboardPage({ lang, onNavigate }: VerifierDashboardPag
     }
   };
 
+  const handleVerifySupplier = async (status: 'VERIFIED' | 'REJECTED' | 'SUSPENDED') => {
+    if (!selectedSupplier) return;
+    setSubmitting(true);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const res = await verifySupplierAccount(selectedSupplier.id, status, supplierNotes.trim() || undefined);
+      setSelectedSupplier(res.supplier);
+      setSuccessMsg(`Supplier "${selectedSupplier.business_name}" marked as ${status}.`);
+      setSupplierNotes('');
+      await loadTab();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to update supplier verification');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <div className="hs-shell">
       <header className="hs-topbar">
@@ -230,10 +286,11 @@ export function VerifierDashboardPage({ lang, onNavigate }: VerifierDashboardPag
             <button
               key={key}
               type="button"
-              className={`hs-btn hs-btn-sm ${tab === key && !detail ? 'hs-btn-primary' : 'hs-btn-secondary'}`}
-              style={tab === key && !detail ? { width: 'auto' } : undefined}
+              className={`hs-btn hs-btn-sm ${tab === key && !detail && !selectedSupplier ? 'hs-btn-primary' : 'hs-btn-secondary'}`}
+              style={tab === key && !detail && !selectedSupplier ? { width: 'auto' } : undefined}
               onClick={() => {
                 setDetail(null);
+                setSelectedSupplier(null);
                 setTab(key);
                 setPage(1);
               }}
@@ -247,8 +304,107 @@ export function VerifierDashboardPage({ lang, onNavigate }: VerifierDashboardPag
         {error && <div className="hs-alert hs-alert-error">{error}</div>}
         {successMsg && <div className="hs-alert hs-alert-info">{successMsg}</div>}
 
-        {/* Detailed Family Verification View */}
-        {detail ? (
+        {/* Detailed Supplier Verification View */}
+        {selectedSupplier ? (
+          <div>
+            <button type="button" className="hs-btn hs-btn-secondary hs-btn-sm" style={{ marginBottom: 12 }} onClick={() => setSelectedSupplier(null)}>
+              <ArrowLeft size={15} /> Back to list
+            </button>
+
+            <section className="hs-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                    <span className="hs-badge" style={{ background: '#fef3c7', color: '#92400e' }}>
+                      <Store size={12} style={{ marginRight: 4, verticalAlign: 'middle' }} /> Supplier
+                    </span>
+                    <span style={{ fontSize: '0.85rem', color: '#52473a' }}>ID #{selectedSupplier.id}</span>
+                  </div>
+                  <h1 className="hs-title" style={{ margin: 0 }}>{selectedSupplier.business_name}</h1>
+                  <div style={{ fontSize: '0.9rem', color: '#52473a', marginTop: 4 }}>
+                    Category: <strong>{selectedSupplier.business_category || 'General'}</strong>
+                  </div>
+                </div>
+                <span className={statusBadgeClass(selectedSupplier.verification_status)}>
+                  {selectedSupplier.verification_status}
+                </span>
+              </div>
+
+              <div className="hs-price-row" style={{ marginTop: 14 }}>
+                <div>
+                  <span className="hs-stat-label">Owner Name</span>
+                  <span className="hs-stat-val" style={{ fontSize: '0.95rem' }}>{selectedSupplier.owner_name || '—'}</span>
+                </div>
+                <div>
+                  <span className="hs-stat-label">Mobile / Contact</span>
+                  <span className="hs-stat-val" style={{ fontSize: '0.95rem' }}>{selectedSupplier.mobile_number || selectedSupplier.contact_info || '—'}</span>
+                </div>
+                <div>
+                  <span className="hs-stat-label">Village / District</span>
+                  <span className="hs-stat-val" style={{ fontSize: '0.95rem' }}>
+                    {selectedSupplier.village_or_town || '—'}{selectedSupplier.district ? `, ${selectedSupplier.district}` : ''}
+                  </span>
+                </div>
+              </div>
+
+              <div style={{ fontSize: '0.92rem', color: '#382f25', lineHeight: 1.7, marginTop: 10 }}>
+                <div><strong><MapPin size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} />Address:</strong> {selectedSupplier.address || '—'}</div>
+                <div><strong>Products Supplied:</strong> {(selectedSupplier.products_supplied ?? []).length > 0 ? selectedSupplier.products_supplied.join(', ') : '—'}</div>
+                <div><strong>Available Delivery Locations:</strong> {(selectedSupplier.available_delivery_locations ?? []).length > 0 ? selectedSupplier.available_delivery_locations.join(', ') : '—'}</div>
+                <div><strong>Rating & Reliability:</strong> {selectedSupplier.rating?.toFixed(1) ?? '4.5'} ★ · {selectedSupplier.reliability_score ?? 100}% reliability · {selectedSupplier.completed_orders ?? 0} completed orders</div>
+              </div>
+            </section>
+
+            <section className="hs-card">
+              <h2 className="hs-title" style={{ fontSize: '1.08rem', marginBottom: 10 }}>Supplier Verification Decision</h2>
+              <div className="hs-field">
+                <label className="hs-label">Verification Note / Reason (optional for approval, recommended for rejection/suspension)</label>
+                <textarea
+                  rows={2}
+                  className="hs-textarea"
+                  placeholder="Enter verification remarks..."
+                  value={supplierNotes}
+                  onChange={(e) => setSupplierNotes(e.target.value)}
+                />
+              </div>
+              <div className="hs-row" style={{ flexWrap: 'wrap' }}>
+                {selectedSupplier.verification_status !== 'VERIFIED' && (
+                  <button
+                    type="button"
+                    className="hs-btn hs-btn-primary hs-btn-sm"
+                    style={{ flex: 1 }}
+                    disabled={submitting}
+                    onClick={() => void handleVerifySupplier('VERIFIED')}
+                  >
+                    <CheckCircle2 size={16} /> Verify Supplier
+                  </button>
+                )}
+                {selectedSupplier.verification_status !== 'REJECTED' && (
+                  <button
+                    type="button"
+                    className="hs-btn hs-btn-danger hs-btn-sm"
+                    style={{ flex: 1 }}
+                    disabled={submitting}
+                    onClick={() => void handleVerifySupplier('REJECTED')}
+                  >
+                    <XCircle size={16} /> Reject Supplier
+                  </button>
+                )}
+                {selectedSupplier.verification_status === 'VERIFIED' && (
+                  <button
+                    type="button"
+                    className="hs-btn hs-btn-danger hs-btn-sm"
+                    style={{ flex: 1 }}
+                    disabled={submitting}
+                    onClick={() => void handleVerifySupplier('SUSPENDED')}
+                  >
+                    <RotateCcw size={16} /> Suspend Supplier
+                  </button>
+                )}
+              </div>
+            </section>
+          </div>
+        ) : detail ? (
           <div>
             <button type="button" className="hs-btn hs-btn-secondary hs-btn-sm" style={{ marginBottom: 12 }} onClick={() => setDetail(null)}>
               <ArrowLeft size={15} /> Back to list
@@ -466,7 +622,7 @@ export function VerifierDashboardPage({ lang, onNavigate }: VerifierDashboardPag
               </div>
             )}
 
-            {/* FAMILY LIST TABS (Pending, Verified, Rejected, Revoked) */}
+            {/* FAMILY & SUPPLIER LIST TABS (Pending, Verified, Rejected, Revoked) */}
             {(tab === 'pending' || tab === 'verified' || tab === 'rejected' || tab === 'revoked') && (
               <div>
                 <section className="hs-card">
@@ -474,7 +630,7 @@ export function VerifierDashboardPage({ lang, onNavigate }: VerifierDashboardPag
                     <div style={{ flex: 2, minWidth: 180, display: 'flex', gap: 6 }}>
                       <input
                         className="hs-input"
-                        placeholder="Search family name or code..."
+                        placeholder="Search family or supplier name, code, phone..."
                         value={search}
                         onChange={(e) => {
                           setSearch(e.target.value);
@@ -482,6 +638,20 @@ export function VerifierDashboardPage({ lang, onNavigate }: VerifierDashboardPag
                         }}
                       />
                     </div>
+                    <select
+                      aria-label="Filter by type"
+                      className="hs-select"
+                      style={{ flex: 1, minWidth: 130 }}
+                      value={entityType}
+                      onChange={(e) => {
+                        setEntityType(e.target.value as 'ALL' | 'FAMILY' | 'SUPPLIER');
+                        setPage(1);
+                      }}
+                    >
+                      <option value="ALL">All Types (Family & Supplier)</option>
+                      <option value="FAMILY">Family Only</option>
+                      <option value="SUPPLIER">Supplier Only</option>
+                    </select>
                     <select
                       aria-label="Filter by village"
                       className="hs-select"
@@ -511,26 +681,64 @@ export function VerifierDashboardPage({ lang, onNavigate }: VerifierDashboardPag
                 </section>
 
                 {loading ? (
-                  <div className="hs-card">Loading families...</div>
-                ) : families.length === 0 ? (
-                  <div className="hs-card">No families found in this category.</div>
+                  <div className="hs-card">Loading verification queue...</div>
+                ) : families.length === 0 && suppliers.length === 0 ? (
+                  <div className="hs-card">No families or suppliers found in this category.</div>
                 ) : (
-                  families.map((item) => (
-                    <article
-                      key={String(item.id)}
-                      className="hs-card"
-                      style={{ cursor: 'pointer' }}
-                      onClick={() => openDetail(item.id)}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <div>
-                          <strong style={{ fontSize: '1.05rem' }}>{item.family_name}</strong>
-                          <div style={{ fontSize: '0.85rem', color: '#52473a' }}>
-                            {item.family_code} • {item.member_count} members • Household {item.household?.household_code}
+                  <>
+                    {suppliers.map((sup) => (
+                      <article
+                        key={`sup-${sup.id}`}
+                        className="hs-card"
+                        style={{ cursor: 'pointer', borderLeft: '4px solid #d97706' }}
+                        onClick={() => {
+                          setSupplierNotes('');
+                          setSelectedSupplier(sup);
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                          <div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                              <span className="hs-badge" style={{ background: '#fef3c7', color: '#92400e' }}>
+                                <Store size={12} style={{ marginRight: 4, verticalAlign: 'middle' }} /> Supplier
+                              </span>
+                              <strong style={{ fontSize: '1.05rem' }}>{sup.business_name}</strong>
+                            </div>
+                            <div style={{ fontSize: '0.85rem', color: '#52473a' }}>
+                              Owner: {sup.owner_name || '—'} • {sup.business_category || 'Supplier'} • {sup.mobile_number || sup.contact_info || '—'}
+                            </div>
                           </div>
+                          <span className={statusBadgeClass(sup.verification_status)}>{sup.verification_status}</span>
                         </div>
-                        <span className={statusBadgeClass(item.verification_status)}>{item.verification_status}</span>
-                      </div>
+                        <div style={{ fontSize: '0.88rem', color: '#453b2f', marginTop: 8 }}>
+                          Location: <strong>{sup.village_or_town || '—'}{sup.district ? `, ${sup.district}` : ''}</strong>
+                          {(sup.products_supplied ?? []).length > 0 && ` • Supplies: ${sup.products_supplied.join(', ')}`}
+                          {(sup.available_delivery_locations ?? []).length > 0 && ` • Delivers to: ${sup.available_delivery_locations.join(', ')}`}
+                        </div>
+                      </article>
+                    ))}
+
+                    {families.map((item) => (
+                      <article
+                        key={`fam-${item.id}`}
+                        className="hs-card"
+                        style={{ cursor: 'pointer', borderLeft: '4px solid #266b46' }}
+                        onClick={() => openDetail(item.id)}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                          <div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                              <span className="hs-badge" style={{ background: '#dcfce7', color: '#166534' }}>
+                                <Users size={12} style={{ marginRight: 4, verticalAlign: 'middle' }} /> Family
+                              </span>
+                              <strong style={{ fontSize: '1.05rem' }}>{item.family_name}</strong>
+                            </div>
+                            <div style={{ fontSize: '0.85rem', color: '#52473a' }}>
+                              {item.family_code} • {item.member_count} members • Household {item.household?.household_code}
+                            </div>
+                          </div>
+                          <span className={statusBadgeClass(item.verification_status)}>{item.verification_status}</span>
+                        </div>
                       <div style={{ fontSize: '0.88rem', color: '#453b2f', marginTop: 8 }}>
                         Village: <strong>{item.village?.name || item.household?.village}</strong>
                         {' • '}Contact: {item.primary_contact.name} ({item.primary_contact.phone})
@@ -542,7 +750,8 @@ export function VerifierDashboardPage({ lang, onNavigate }: VerifierDashboardPag
                         )}
                       </div>
                     </article>
-                  ))
+                  ))}
+                  </>
                 )}
 
                 {familiesTotal > 15 && (

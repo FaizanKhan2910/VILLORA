@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bell,
   Check,
@@ -41,6 +41,8 @@ export function VillagerDashboardPage({ lang, onLangChange, onNavigate, accessNo
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('orders');
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const onLangChangeRef = useRef(onLangChange);
+  onLangChangeRef.current = onLangChange;
 
   const load = useCallback(async () => {
     if (!hasAuthToken()) {
@@ -53,6 +55,13 @@ export function VillagerDashboardPage({ lang, onLangChange, onNavigate, accessNo
     try {
       const payload = await fetchVillagerDashboard();
       setData(payload);
+      try {
+        if (!window.localStorage.getItem('villora_app_lang') && payload.user?.preferred_language) {
+          onLangChangeRef.current(payload.user.preferred_language);
+        }
+      } catch {
+        // ignore storage errors
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load dashboard');
     } finally {
@@ -308,6 +317,11 @@ export function VillagerDashboardPage({ lang, onLangChange, onNavigate, accessNo
                     Payment: <strong>{o.payment_status}</strong>
                     {o.refunded_amount > 0 && ` (Refunded ₹${o.refunded_amount})`}
                     {o.pickup_location && ` • Pickup: ${o.pickup_location}`}
+                    {o.pickup_otp && (
+                      <span style={{ marginLeft: 8, padding: '2px 6px', background: '#fef3c7', color: '#92400e', borderRadius: 4, fontWeight: 700 }}>
+                        Pickup OTP: {o.pickup_otp}
+                      </span>
+                    )}
                   </div>
                   <div style={{ marginTop: 10 }}>
                     <button

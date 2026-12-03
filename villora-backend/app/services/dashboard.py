@@ -120,8 +120,11 @@ def list_family_orders(d: Database, user: dict[str, Any], family: Optional[dict[
             "expected_unit_price": unit_price(p.get("tiers", []), o["qty"]) or p.get("shop_price"),
             "final_unit_price": eff_price,
             "status": o["status"],
+            "pool_state": str(p.get("state", "open")).upper(),
             "payment_status": "refunded" if o["status"] == "refunded" else ("charged" if o["status"] == "charged" else "held"),
             "delivery_status": deliv.get("delivery_status") if deliv else ("PENDING" if o["status"] == "charged" else None),
+            "delivery_id": str(deliv["_id"]) if deliv and isinstance(deliv.get("_id"), ObjectId) else (deliv.get("_id") if deliv else None),
+            "pickup_otp": deliv.get("pickup_otp_demo") if deliv and deliv.get("delivery_status") != "DELIVERED" else None,
             "pickup_location": deliv.get("delivery_location") if deliv else (f"{p.get('village', 'Village')} Collection Point" if o["status"] == "charged" else None),
             "created_at": o.get("created_at"),
         })

@@ -86,10 +86,11 @@ def get_registration_status(d: Database, user: dict[str, Any]) -> dict[str, Any]
         village = d.villages.find_one({"_id": vid})
 
     pending_join = d.family_join_requests.find_one({"user_id": uid, "status": "PENDING"})
+    sup = d.suppliers.find_one({"_id": user["supplier_id"]}) if user.get("supplier_id") is not None else d.suppliers.find_one({"user_id": uid})
     state = compute_dashboard_state(user, family)
 
     # Determine next step for resume-on-login
-    if not user.get("name") or user.get("name") == "New Villager":
+    if not user.get("name") or user.get("name") in ("New Villager", "New Supplier"):
         next_step = "PROFILE"
     elif not user.get("village_id"):
         next_step = "VILLAGE"
@@ -104,6 +105,7 @@ def get_registration_status(d: Database, user: dict[str, Any]) -> dict[str, Any]
         "dashboard_state": state,
         "next_step": next_step,
         "user": sanitize_user(user),
+        "supplier": _serialize(sup) if sup else None,
         "village": _serialize(village),
         "household": _serialize_public_household(household) if household else None,
         "family": _serialize(family),
