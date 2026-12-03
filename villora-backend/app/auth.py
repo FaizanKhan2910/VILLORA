@@ -201,11 +201,45 @@ def get_current_user(
     return user
 
 
-def require_verifier(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
-    """Only authorized CAPTAIN, ADMIN, or formally onboarded GRAM_SEVAK accounts may verify families."""
+def is_authorized_verifier(user: dict[str, Any]) -> bool:
+    if not user or not user.get("is_active", True):
+        return False
     role = user.get("role")
     if role in ("CAPTAIN", "ADMIN"):
+        return True
+    if role in ("SHG", "GRAM_SEVAK") and user.get("is_authorized_verifier") is True:
+        return True
+    return False
+
+
+def can_revoke_verification(user: dict[str, Any]) -> bool:
+    """Only ADMIN, CAPTAIN, or explicitly authorized senior SHG/GRAM_SEVAK with can_revoke=True may revoke."""
+    if not is_authorized_verifier(user):
+        return False
+    role = user.get("role")
+    if role in ("ADMIN", "CAPTAIN"):
+        return True
+    return user.get("can_revoke") is True
+
+
+def get_verifier_village_scope(user: dict[str, Any]) -> Optional[list[Any]]:
+    """Return list of authorized village_ids, or None for unrestricted (ADMIN / legacy global CAPTAIN)."""
+    role = user.get("role")
+    if role == "ADMIN":
+        return None
+    assigned = user.get("assigned_village_ids")
+    if isinstance(assigned, list) and len(assigned) > 0:
+        return [parse_entity_id(v) for v in assigned]
+    if user.get("village_id") is not None:
+        return [parse_entity_id(user["village_id"])]
+    if role == "CAPTAIN":
+        return None
+    # SHG or GRAM_SEVAK without explicit village assignment has empty scope (data isolation).
+    return []
+
+
+def require_verifier(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    """Only authorized CAPTAIN, ADMIN, SHG, or formally onboarded GRAM_SEVAK accounts may verify families."""
+    if is_authorized_verifier(user):
         return user
-    if role == "GRAM_SEVAK" and user.get("is_authorized_verifier") is True:
-        return user
-    raise HTTPException(403, "Only authorized village captains or administrators can perform verification")
+    raise HTTPException(403, "Only authorized SHG verifiers, village captains, or administrators can perform verification")

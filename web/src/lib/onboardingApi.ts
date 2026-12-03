@@ -146,12 +146,74 @@ export interface DashboardPayload {
 
 export interface PendingVerificationItem extends FamilySummary {
   household: HouseholdSummary | null;
+  village?: VillageRecord | null;
   sibling_family_count: number;
+  sibling_families?: Array<{
+    id: string | number;
+    family_code: string;
+    family_name: string;
+    verification_status: string;
+  }>;
+  hours_pending?: number | null;
+  created_at?: string;
+  updated_at?: string;
   primary_contact: {
     id: string | number | null;
     name: string | null;
     phone: string | null;
   };
+}
+
+export interface VerificationAuditLogItem {
+  id: string;
+  family_id: string | number;
+  family_code?: string;
+  family_name?: string;
+  household_id?: string | number;
+  household_code?: string;
+  village_id?: string | number;
+  village_name?: string;
+  verifier_id?: string | number;
+  verifier_name?: string;
+  verifier_role?: string;
+  action: string;
+  previous_status: string;
+  new_status: string;
+  reason?: string | null;
+  method?: string;
+  timestamp: string;
+}
+
+export interface ShgOverview {
+  total_assigned: number;
+  pending_count: number;
+  needs_review_count: number;
+  verified_count: number;
+  rejected_count: number;
+  revoked_count: number;
+  total_completed: number;
+  can_revoke: boolean;
+  recent_activity: VerificationAuditLogItem[];
+  activity_by_date: Array<{ date: string; count: number }>;
+}
+
+export interface FamilyVerificationDetail extends PendingVerificationItem {
+  members?: Array<{ id: string; name: string; relationship: string; phone?: string }>;
+  audit_logs?: VerificationAuditLogItem[];
+  can_revoke?: boolean;
+}
+
+export interface ShgActivity {
+  total_reviewed: number;
+  verified_count: number;
+  reverified_count: number;
+  rejected_count: number;
+  revoked_count: number;
+  correction_count: number;
+  currently_verified_in_scope: number;
+  pending_in_scope: number;
+  activity_by_date: Array<{ date: string; count: number }>;
+  recent_actions: VerificationAuditLogItem[];
 }
 
 const TOKEN_KEY = 'villora_token';
@@ -319,4 +381,69 @@ export async function decideVerification(
     method: 'POST',
     body: { notes, method: 'CAPTAIN_REVIEW' },
   });
+}
+
+export async function fetchShgOverview() {
+  return api<ShgOverview>('/api/verification/overview');
+}
+
+export async function fetchShgFamilies(params: {
+  status?: string;
+  search?: string;
+  village_id?: string;
+  sort_order?: 'oldest' | 'newest';
+  page?: number;
+  page_size?: number;
+}) {
+  const qs = new URLSearchParams();
+  if (params.status) qs.set('status', params.status);
+  if (params.search) qs.set('search', params.search);
+  if (params.village_id) qs.set('village_id', params.village_id);
+  if (params.sort_order) qs.set('sort_order', params.sort_order);
+  if (params.page) qs.set('page', String(params.page));
+  if (params.page_size) qs.set('page_size', String(params.page_size));
+  return api<{ items: PendingVerificationItem[]; total: number; page: number; page_size: number }>(
+    `/api/verification/families?${qs.toString()}`
+  );
+}
+
+export async function fetchFamilyVerificationDetail(family_id: string | number) {
+  return api<FamilyVerificationDetail>(`/api/verification/families/${family_id}`);
+}
+
+export async function revokeVerification(
+  family_id: string | number,
+  category: string,
+  reason: string
+) {
+  return api<FamilySummary>(`/api/verification/${family_id}/revoke`, {
+    method: 'POST',
+    body: { category, reason },
+  });
+}
+
+export async function fetchVerificationHistory(params: {
+  action?: string;
+  family_code?: string;
+  village_id?: string;
+  date_from?: string;
+  date_to?: string;
+  page?: number;
+  page_size?: number;
+}) {
+  const qs = new URLSearchParams();
+  if (params.action) qs.set('action', params.action);
+  if (params.family_code) qs.set('family_code', params.family_code);
+  if (params.village_id) qs.set('village_id', params.village_id);
+  if (params.date_from) qs.set('date_from', params.date_from);
+  if (params.date_to) qs.set('date_to', params.date_to);
+  if (params.page) qs.set('page', String(params.page));
+  if (params.page_size) qs.set('page_size', String(params.page_size));
+  return api<{ items: VerificationAuditLogItem[]; total: number; page: number; page_size: number }>(
+    `/api/verification/history?${qs.toString()}`
+  );
+}
+
+export async function fetchVerifierActivity() {
+  return api<ShgActivity>('/api/verification/activity');
 }
