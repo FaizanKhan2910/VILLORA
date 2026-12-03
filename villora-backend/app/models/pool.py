@@ -26,6 +26,16 @@ class PoolContract(BaseModel):
     next_tier_price: Optional[float] = None
 
 
+class PoolExtensionEntry(BaseModel):
+    """Audit entry for every pool collection deadline extension."""
+
+    previous_deadline: Optional[datetime] = None
+    new_deadline: datetime
+    supplier_id: EntityId
+    reason: str = Field(..., min_length=2, max_length=500)
+    timestamp: datetime = Field(default_factory=utc_now)
+
+
 class PoolDoc(MongoModel):
     """Collective demand pool for a single product + brand within a geographical cluster.
 
@@ -35,13 +45,33 @@ class PoolDoc(MongoModel):
 
     id: Optional[EntityId] = Field(default=None, alias="_id")
     product_id: EntityId
+    supplier_id: Optional[EntityId] = None
+    supplier_product_id: Optional[EntityId] = None
+    created_by_supplier: bool = Field(default=False)
     brand: Optional[str] = Field(default=None, max_length=100)
     cluster_id: Optional[EntityId] = None
     village_id: Optional[EntityId] = None
     village: str = Field(..., min_length=1, max_length=120)
+    quantity_unit: Optional[str] = Field(default=None, max_length=32)
     state: str = Field(default="open")
     opens_at: datetime = Field(default_factory=utc_now)
     closes_at: Optional[datetime] = None
+    collection_duration_days: Optional[int] = Field(default=None, ge=1, le=60)
+    additional_collection_days: int = Field(default=0, ge=0, le=30)
+    additional_collection_applied: bool = Field(default=False)
+    max_extension_count: int = Field(default=2, ge=0, le=10)
+    extension_count: int = Field(default=0, ge=0)
+    max_extension_deadline: Optional[datetime] = None
+    expected_delivery_hours: Optional[int] = Field(default=None, ge=1, le=720)
+    expected_delivery_at: Optional[datetime] = None
+    decision_deadline: Optional[datetime] = None
+    target_reached_at: Optional[datetime] = None
+    supplier_decision: Optional[str] = Field(default=None, max_length=40)
+    supplier_decision_at: Optional[datetime] = None
+    cancellation_reason: Optional[str] = Field(default=None, max_length=500)
+    instructions: Optional[str] = Field(default=None, max_length=1000)
+    delivery_stage: Optional[str] = Field(default=None, max_length=40)
+    extensions: list[PoolExtensionEntry] = Field(default_factory=list)
     shop_price: float = Field(..., gt=0)
     tiers: list[PriceTier] = Field(default_factory=list)
     minimum_demand: float = Field(default=0, ge=0)

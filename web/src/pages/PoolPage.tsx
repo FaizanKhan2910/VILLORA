@@ -28,6 +28,8 @@ import {
   type MyPoolOrderResponse,
 } from '../lib/catalogApi';
 import { hasAuthToken } from '../lib/onboardingApi';
+import { fetchWallet, type HouseholdWallet } from '../lib/walletApi';
+import { useRealtime } from '../hooks/useRealtime';
 import '../styles/pool.css';
 import type { Household } from '../types/api';
 import type {
@@ -93,6 +95,7 @@ export function PoolPage({
   const [submittingOrder, setSubmittingOrder] = useState<boolean>(false);
   const [orderError, setOrderError] = useState<string | null>(null);
   const [reviewingOrder, setReviewingOrder] = useState<boolean>(false);
+  const [householdWallet, setHouseholdWallet] = useState<HouseholdWallet | null>(null);
   const idempotencyKeyRef = useRef<string | null>(null);
   const [presenceViewers, setPresenceViewers] = useState<number | null>(null);
   const viewerIdRef = useRef<string>('');
@@ -112,6 +115,26 @@ export function PoolPage({
 
   const baseProduct = POOL_PRODUCTS[selectedId];
   const isLiveBackendActive = livePool !== null;
+
+  useEffect(() => {
+    if (!isLiveBackendActive || !hasAuthToken()) return;
+    fetchWallet()
+      .then((res) => setHouseholdWallet(res.wallet))
+      .catch(() => {
+        // ignore if wallet endpoint unavailable in unit mock
+      });
+  }, [isLiveBackendActive]);
+
+  useRealtime({
+    enabled: isLiveBackendActive && hasAuthToken() && Boolean(livePool),
+    poolIds: livePool ? [livePool.id] : [],
+    onPoolUpdate: () => {
+      void refreshLivePool();
+    },
+    onWalletUpdate: (wData) => {
+      setHouseholdWallet(wData as unknown as HouseholdWallet);
+    },
+  });
 
   const product = useMemo(() => {
     if (!isLiveBackendActive || !livePool) return baseProduct;
@@ -253,11 +276,13 @@ export function PoolPage({
     const base = buildPoolContract(product, totalQty, households);
     if (!isLiveBackendActive || !livePool) return base;
     const mappedState: PoolState =
-      livePool.state === 'OPEN' || livePool.state === 'BIDDING' || livePool.state === 'AWARDED'
-        ? livePool.state
-        : livePool.state === 'REVEAL'
-          ? 'BIDDING'
-          : 'CLOSED';
+      livePool.state === 'OPEN' || livePool.state === 'TARGET_REACHED' || livePool.state === 'EXTENDED'
+        ? 'OPEN'
+        : livePool.state === 'BIDDING' || livePool.state === 'AWARDED'
+          ? livePool.state
+          : livePool.state === 'REVEAL'
+            ? 'BIDDING'
+            : 'CLOSED';
     return {
       ...base,
       id: livePool.id,
@@ -587,24 +612,33 @@ export function PoolPage({
       );
     }
 
-    if (liveState === 'AWARDED' || liveState === 'IN_DELIVERY' || liveState === 'SETTLED') {
+    if (liveState === 'AWAITING_SUPPLIER') {
+      return (
+        <div className="pool-join-confirm" role="status" style={{ background: '#fff8e6', borderColor: '#e8c468' }}>
+          <strong>Collection Closed — Awaiting Supplier Confirmation</strong>
+          <span>The supplier is reviewing the final collected demand to confirm fulfilment.</span>
+        </div>
+      );
+    }
+
+    if (liveState === 'CONFIRMED' || liveState === 'AWARDED' || liveState === 'IN_DELIVERY' || liveState === 'COMPLETED' || liveState === 'SETTLED') {
       return (
         <div className="pool-join-confirm" role="status">
-          <strong>Pool {liveState}</strong>
+          <strong>Pool {liveState.replace(/_/g, ' ')}</strong>
           <span>
             {livePool.award
-              ? `Awarded to ${livePool.award.supplier} at ₹${livePool.award.effective}/${unit}`
-              : 'Winning supplier has been selected.'}
+              ? `Confirmed at ₹${livePool.award.effective}/${unit}`
+              : 'Supplier has confirmed fulfilment and is preparing delivery.'}
           </span>
         </div>
       );
     }
 
-    if (liveState === 'FAILED') {
+    if (liveState === 'FAILED' || liveState === 'CANCELLED') {
       return (
         <div className="pool-join-confirm" role="status" style={{ background: '#fdecea', borderColor: '#e59990' }}>
-          <strong>Pool Failed</strong>
-          <span>Minimum demand or valid supplier bids were not met. All held amounts are refunded.</span>
+          <strong>Pool {liveState === 'CANCELLED' ? 'Cancelled' : 'Failed'}</strong>
+          <span>All reserved household wallet amounts have been released.</span>
         </div>
       );
     }
@@ -693,9 +727,33 @@ export function PoolPage({
           <strong>₹{estimatedTierAmount}</strong>
         </div>
         <div style={{ fontSize: '0.84rem', color: '#6b5c4c', display: 'flex', justifyContent: 'space-between' }}>
-          <span>Max escrow hold (at ₹{product.shop_price} shop price):</span>
+          <span>Max wallet reservation (at ₹{product.shop_price} shop price):</span>
           <span>₹{estimatedHoldAmount}</span>
         </div>
+        {householdWallet && (
+          <div style={{ fontSize: '0.84rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 8px', borderRadius: 8, background: householdWallet.available_balance >= estimatedHoldAmount ? '#f0fdf4' : '#fef2f2' }}>
+            <span>Available Wallet Balance:</span>
+            <strong style={{ color: householdWallet.available_balance >= estimatedHoldAmount ? '#15803d' : '#b91c1c' }}>
+              ₹{householdWallet.available_balance.toFixed(2)}
+            </strong>
+          </div>
+        )}
+        {householdWallet && householdWallet.available_balance < estimatedHoldAmount && (
+          <div style={{ fontSize: '0.84rem', color: '#b91c1c', background: '#fef2f2', padding: 8, borderRadius: 8 }} role="alert">
+            Insufficient wallet balance: short by{' '}
+            <strong>₹{(estimatedHoldAmount - householdWallet.available_balance).toFixed(2)}</strong>.
+            {onNavigate && (
+              <button
+                type="button"
+                className="pool-sim-btn"
+                style={{ marginLeft: 8 }}
+                onClick={() => onNavigate('/dashboard')}
+              >
+                Open Wallet &amp; Add Money
+              </button>
+            )}
+          </div>
+        )}
 
         {orderError && (
           <div style={{ color: '#8a1f11', fontSize: '0.86rem', fontWeight: 600 }} role="alert">
@@ -707,6 +765,7 @@ export function PoolPage({
           <button
             type="button"
             className="pool-join-btn"
+            disabled={Boolean(householdWallet && householdWallet.available_balance < estimatedHoldAmount)}
             onClick={() => {
               if (!hasAuthToken()) {
                 if (onNavigate) onNavigate('/login');

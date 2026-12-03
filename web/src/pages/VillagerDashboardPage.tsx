@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bell,
   Check,
@@ -11,9 +11,11 @@ import {
   ShieldCheck,
   ShoppingBag,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import { COPY, LANGUAGE_OPTIONS, type AppLanguage } from '../data/i18n';
+import { api } from '../lib/api';
 import {
   decideMemberRequest,
   fetchVillagerDashboard,
@@ -23,6 +25,9 @@ import {
   saveProfile,
   type DashboardPayload,
 } from '../lib/onboardingApi';
+import { fetchWallet, type HouseholdWallet, type WalletTransaction } from '../lib/walletApi';
+import { HouseholdWalletTab } from '../components/wallet/HouseholdWalletTab';
+import { useRealtime } from '../hooks/useRealtime';
 import '../styles/villager.css';
 
 interface VillagerDashboardPageProps {
@@ -32,15 +37,31 @@ interface VillagerDashboardPageProps {
   accessNotice?: string | null;
 }
 
-type Tab = 'orders' | 'savings' | 'family' | 'notifications';
+type Tab = 'orders' | 'wallet' | 'savings' | 'family' | 'notifications';
 
 export function VillagerDashboardPage({ lang, onLangChange, onNavigate, accessNotice }: VillagerDashboardPageProps) {
   const t = COPY[lang];
   const [data, setData] = useState<DashboardPayload | null>(null);
+  const [wallet, setWallet] = useState<HouseholdWallet | null>(null);
+  const [walletTxs, setWalletTxs] = useState<WalletTransaction[]>([]);
+  const [txFilter, setTxFilter] = useState('ALL');
+  const [showAddMoney, setShowAddMoney] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('orders');
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const onLangChangeRef = useRef(onLangChange);
+  onLangChangeRef.current = onLangChange;
+
+  const loadWalletOnly = useCallback(async (filter = txFilter) => {
+    try {
+      const wRes = await fetchWallet(filter);
+      setWallet(wRes.wallet);
+      setWalletTxs(wRes.transactions);
+    } catch {
+      // household may not be linked yet during initial onboarding
+    }
+  }, [txFilter]);
 
   const load = useCallback(async () => {
     if (!hasAuthToken()) {
@@ -53,6 +74,14 @@ export function VillagerDashboardPage({ lang, onLangChange, onNavigate, accessNo
     try {
       const payload = await fetchVillagerDashboard();
       setData(payload);
+      await loadWalletOnly(txFilter);
+      try {
+        if (!window.localStorage.getItem('villora_app_lang') && payload.user?.preferred_language) {
+          onLangChangeRef.current(payload.user.preferred_language);
+        }
+      } catch {
+        // ignore storage errors
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load dashboard');
     } finally {
@@ -63,6 +92,18 @@ export function VillagerDashboardPage({ lang, onLangChange, onNavigate, accessNo
   useEffect(() => {
     load();
   }, [load]);
+
+  useRealtime({
+    enabled: Boolean(data),
+    poolIds: (data?.orders ?? []).map((o) => o.pool_id),
+    onWalletUpdate: (wData) => {
+      setWallet(wData as unknown as HouseholdWallet);
+      void loadWalletOnly(txFilter);
+    },
+    onPoolUpdate: () => {
+      void load();
+    },
+  });
 
   const handleVoiceOrder = () => {
     const SpeechRec = (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown }).SpeechRecognition
@@ -237,6 +278,41 @@ export function VillagerDashboardPage({ lang, onLangChange, onNavigate, accessNo
         {error && <div className="hs-alert hs-alert-error">{error}</div>}
         {voiceNote && <div className="hs-alert hs-alert-info">{voiceNote}</div>}
 
+        {/* Household Wallet Summary Strip */}
+        {wallet && (
+          <section className="hs-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', background: '#f0fdf4', borderColor: '#bbf7d0' }}>
+            <div>
+              <div style={{ fontSize: '0.8rem', color: '#166534', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 5 }}>
+                <Wallet size={14} /> HOUSEHOLD WALLET
+              </div>
+              <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginTop: 4, fontSize: '0.92rem' }}>
+                <span>Available: <strong style={{ color: '#15803d' }}>₹{wallet.available_balance.toFixed(2)}</strong></span>
+                <span>Reserved: <strong style={{ color: '#b45309' }}>₹{wallet.reserved_balance.toFixed(2)}</strong></span>
+                <span>Total: <strong>₹{wallet.total_balance.toFixed(2)}</strong></span>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                className="hs-btn hs-btn-secondary hs-btn-sm"
+                onClick={() => setTab('wallet')}
+              >
+                Wallet History
+              </button>
+              <button
+                type="button"
+                className="hs-btn hs-btn-primary hs-btn-sm"
+                onClick={() => {
+                  setTab('wallet');
+                  setShowAddMoney(true);
+                }}
+              >
+                + Add Money
+              </button>
+            </div>
+          </section>
+        )}
+
         {/* Village Pool Entry Card */}
         <section className="hs-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <div>
@@ -266,6 +342,10 @@ export function VillagerDashboardPage({ lang, onLangChange, onNavigate, accessNo
           <button type="button" className={`hs-quick-btn ${tab === 'orders' ? 'active' : ''}`} onClick={() => setTab('orders')}>
             <Package size={22} />
             <span>{t.myOrders}</span>
+          </button>
+          <button type="button" className={`hs-quick-btn ${tab === 'wallet' ? 'active' : ''}`} onClick={() => setTab('wallet')}>
+            <Wallet size={22} />
+            <span>Wallet</span>
           </button>
           <button type="button" className={`hs-quick-btn ${tab === 'savings' ? 'active' : ''}`} onClick={() => setTab('savings')}>
             <PiggyBank size={22} />
@@ -308,8 +388,13 @@ export function VillagerDashboardPage({ lang, onLangChange, onNavigate, accessNo
                     Payment: <strong>{o.payment_status}</strong>
                     {o.refunded_amount > 0 && ` (Refunded ₹${o.refunded_amount})`}
                     {o.pickup_location && ` • Pickup: ${o.pickup_location}`}
+                    {o.pickup_otp && (
+                      <span style={{ marginLeft: 8, padding: '2px 6px', background: '#fef3c7', color: '#92400e', borderRadius: 4, fontWeight: 700 }}>
+                        Pickup OTP: {o.pickup_otp}
+                      </span>
+                    )}
                   </div>
-                  <div style={{ marginTop: 10 }}>
+                  <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <button
                       type="button"
                       className="hs-btn hs-btn-secondary hs-btn-sm"
@@ -317,11 +402,46 @@ export function VillagerDashboardPage({ lang, onLangChange, onNavigate, accessNo
                     >
                       Open Live Pool
                     </button>
+                    {o.status === 'held' && !['CONFIRMED', 'IN_DELIVERY', 'COMPLETED', 'SETTLED'].includes(o.pool_state) && (
+                      <button
+                        type="button"
+                        className="hs-btn hs-btn-secondary hs-btn-sm"
+                        style={{ color: '#b91c1c' }}
+                        onClick={async () => {
+                          try {
+                            await api(`/api/orders/${o.id}/cancel`, { method: 'POST' });
+                            await load();
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : 'Failed to cancel order');
+                          }
+                        }}
+                      >
+                        Cancel &amp; Release Wallet
+                      </button>
+                    )}
                   </div>
                 </article>
               ))
             )}
           </div>
+        )}
+
+        {/* Tab: Household Wallet */}
+        {tab === 'wallet' && (
+          <HouseholdWalletTab
+            wallet={wallet}
+            transactions={walletTxs}
+            txFilter={txFilter}
+            onFilterChange={(next) => {
+              setTxFilter(next);
+              void loadWalletOnly(next);
+            }}
+            onRefresh={async () => {
+              await loadWalletOnly(txFilter);
+            }}
+            showAddMoneyModal={showAddMoney}
+            onToggleAddMoneyModal={setShowAddMoney}
+          />
         )}
 
         {/* Tab: My Savings */}
@@ -447,6 +567,10 @@ export function VillagerDashboardPage({ lang, onLangChange, onNavigate, accessNo
         <button type="button" className={`hs-bottom-btn ${tab === 'orders' ? 'active' : ''}`} onClick={() => setTab('orders')}>
           <Package size={20} />
           <span>{t.myOrders}</span>
+        </button>
+        <button type="button" className={`hs-bottom-btn ${tab === 'wallet' ? 'active' : ''}`} onClick={() => setTab('wallet')}>
+          <Wallet size={20} />
+          <span>Wallet</span>
         </button>
         <button type="button" className={`hs-bottom-btn ${tab === 'savings' ? 'active' : ''}`} onClick={() => setTab('savings')}>
           <PiggyBank size={20} />

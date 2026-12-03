@@ -1,4 +1,6 @@
+import asyncio
 import os, time
+from contextlib import asynccontextmanager
 from typing import Optional
 from bson import ObjectId
 from fastapi import APIRouter, Depends, FastAPI, HTTPException
@@ -6,16 +8,43 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
-from . import db, ledger
-from .auction import award, commit_hash, next_tier, unit_price
+from . import db, ledger, ws
+from .auction import next_tier, unit_price
 from .routes_catalog import router as catalog_router
 from .routes_onboarding import router as onboarding_router
+from .routes_shg import router as shg_router
+from .routes_supplier import router as supplier_router
+from .routes_wallet import router as wallet_router
+from .services import scheduler as scheduler_svc
+from .services import supplier as supplier_svc
 
-app = FastAPI(title="Villora API")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    db.init()
+    ws.manager.set_loop(asyncio.get_running_loop())
+    # Run an immediate deadline catch-up on startup in case deadlines expired while offline
+    try:
+        scheduler_svc.process_pool_deadlines(db.database())
+    except Exception:
+        pass
+    stop_event = asyncio.Event()
+    task = asyncio.create_task(scheduler_svc.deadline_worker_loop(stop_event, interval_seconds=20.0))
+    try:
+        yield
+    finally:
+        stop_event.set()
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+
+app = FastAPI(title="Villora API", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=os.environ.get("CORS", "http://localhost:5173").split(","),
                    allow_methods=["*"], allow_headers=["*"])
 api = APIRouter(prefix="/api")
-LIVE = ["held", "charged"]                      # order statuses that count toward the basket
+LIVE = ["held", "confirmed", "in_delivery", "delivered", "completed", "charged"]  # order statuses that count toward the basket
 VIEWER_TTL_SECONDS = 15.0
 _POOL_VIEWERS: dict[str, dict[str, float]] = {}
 
@@ -36,9 +65,7 @@ class PresenceIn(BaseModel):
     viewer_id: str
 
 
-@app.on_event("startup")
-def _start():
-    db.init()
+# startup handled by lifespan above
 
 
 class OrderIn(BaseModel):
@@ -47,15 +74,8 @@ class OrderIn(BaseModel):
     limit_price: Optional[float] = None
 
 
-class CommitIn(BaseModel):
-    supplier_id: int
-    commit_hash: str
-
-
-class RevealIn(BaseModel):
-    supplier_id: int
-    bid: dict          # {"tiers": [...], "delivery_fee": number}
-    nonce: str
+class FailPoolIn(BaseModel):
+    reason: str = "No eligible supplier available"
 
 
 def jsonable(doc):
@@ -125,6 +145,12 @@ def pool_view(d, p):
         "closes_at": p.get("closes_at"),
         "minimum_demand": p.get("minimum_demand", 0),
         "maximum_demand": p.get("maximum_demand"),
+        "target_reached_at": p.get("target_reached_at"),
+        "additional_collection_days": p.get("additional_collection_days", 0),
+        "supplier_decision": p.get("supplier_decision"),
+        "expected_delivery_at": p.get("expected_delivery_at"),
+        "delivery_stage": p.get("delivery_stage"),
+        "instructions": p.get("instructions"),
         "target_qty": target_qty,
         "shop_price": p["shop_price"],
         "total_qty": q,
@@ -225,85 +251,22 @@ def order(pid: int, o: OrderIn, d=Depends(db.get_db)):
 
 @api.post("/pools/{pid}/close")
 def close(pid: int, d=Depends(db.get_db)):
+    """Close demand collection for a pool and deterministically match it against verified supplier catalogues."""
     get_pool(d, pid)
-    if d.pools.update_one({"_id": pid, "state": "open"}, {"$set": {"state": "bidding"}}).modified_count == 0:
-        raise HTTPException(409, "pool is not open")
     ledger.append(d, "pool_closed_for_orders", {"pool": pid})
-    return {"state": "BIDDING"}
+    return supplier_svc.match_pool_to_supplier(d, pid)
 
 
-@api.post("/pools/{pid}/bids/commit")
-def commit(pid: int, b: CommitIn, d=Depends(db.get_db)):
-    if get_pool(d, pid)["state"] != "bidding":
-        raise HTTPException(409, "pool is not accepting bids")
-    if not d.suppliers.find_one({"_id": b.supplier_id}, {"_id": 1}):
-        raise HTTPException(404, "supplier not found")
-    try:
-        d.bids.insert_one({"pool_id": pid, "supplier_id": b.supplier_id, "commit_hash": b.commit_hash,
-                           "committed_at": time.time_ns(), "reveal": None, "valid": False})
-    except DuplicateKeyError:
-        raise HTTPException(409, "supplier already committed")
-    ledger.append(d, "bid_committed", {"pool": pid, "supplier": b.supplier_id, "hash": b.commit_hash})
-    return {"ok": True}
+@api.post("/pools/{pid}/retry-match")
+def retry_match(pid: int, d=Depends(db.get_db)):
+    """Retry deterministic supplier catalogue matching for a pool in PENDING_MATCH."""
+    return supplier_svc.match_pool_to_supplier(d, pid)
 
 
-@api.post("/pools/{pid}/bids/reveal")
-def reveal(pid: int, r: RevealIn, d=Depends(db.get_db)):
-    get_pool(d, pid)
-    row = d.bids.find_one({"pool_id": pid, "supplier_id": r.supplier_id})
-    if not row:
-        raise HTTPException(404, "no commitment from this supplier")
-    ok = commit_hash(r.bid, r.nonce) == row["commit_hash"]
-    if ok:                                     # a bad attempt never overwrites a valid reveal
-        d.bids.update_one({"_id": row["_id"]}, {"$set": {"reveal": r.bid, "valid": True}})
-    ledger.append(d, "bid_revealed" if ok else "reveal_rejected", {"pool": pid, "supplier": r.supplier_id, "bid": r.bid if ok else None})
-    return {"valid": ok}
-
-
-@api.post("/pools/{pid}/award")
-def do_award(pid: int, d=Depends(db.get_db)):
-    get_pool(d, pid)
-    # Atomic claim: only one request can move bidding -> awarding, so the award can never run twice.
-    p = d.pools.find_one_and_update({"_id": pid, "state": "bidding"}, {"$set": {"state": "awarding"}},
-                                    return_document=ReturnDocument.AFTER)
-    if not p:
-        raise HTTPException(409, "pool is not in bidding")
-    orders = [{"id": o["_id"], "qty": o["qty"], "limit": o["limit_price"], "hold": o["hold"]}
-              for o in d.orders.find({"pool_id": pid, "status": "held"})]
-    sup = {s["_id"]: s for s in d.suppliers.find()}
-    bids = []
-    for b in d.bids.find({"pool_id": pid}):
-        rv = b["reveal"] or {"tiers": [], "delivery_fee": 0}
-        s = sup.get(b["supplier_id"], {"name": "?", "rating": 0})
-        bids.append({"supplier_id": b["supplier_id"], "supplier": s["name"], "rating": s["rating"], "revealed_ok": bool(b["valid"]),
-                     "committed_at": b["committed_at"], "delivery_fee": rv["delivery_fee"], "tiers": rv["tiers"]})
-    res = award(orders, bids, p["shop_price"])
-    if not res:
-        for o in orders:
-            d.orders.update_one({"_id": o["id"], "status": "held"}, {"$set": {"refunded": o["hold"], "status": "refunded"}})
-            d.payments.update_one(
-                {"order_line_id": o["id"], "status": "held"},
-                {"$set": {"refunded_amount": o["hold"], "status": "refunded"}},
-            )
-        d.pools.update_one({"_id": pid}, {"$set": {"state": "failed"}})
-        ledger.append(d, "pool_failed", {"pool": pid})
-        return {"state": "FAILED", "reason": "not enough valid bids or demand; every hold refunded"}
-    kept = set(res["kept"])
-    for o in orders:                           # each order settles itself in one atomic single-document update
-        if o["id"] in kept:
-            charge = round(o["qty"] * res["effective"], 2)
-            refund = round(o["hold"] - charge, 2)
-            upd = {"charged": charge, "refunded": refund, "status": "charged"}
-            pay_upd = {"charged_amount": charge, "refunded_amount": refund, "status": "charged"}
-        else:
-            upd = {"refunded": o["hold"], "status": "dropped"}
-            pay_upd = {"refunded_amount": o["hold"], "status": "refunded"}
-        d.orders.update_one({"_id": o["id"], "status": "held"}, {"$set": upd})
-        d.payments.update_one({"order_line_id": o["id"], "status": "held"}, {"$set": pay_upd})
-    out = {k: v for k, v in res.items() if k != "kept"}
-    d.pools.update_one({"_id": pid}, {"$set": {"state": "awarded", "award": out}})   # award lives on the pool doc
-    ledger.append(d, "award", {"pool": pid, **out})
-    return {"state": "AWARDED", **out}
+@api.post("/pools/{pid}/fail")
+def fail_pool(pid: int, body: FailPoolIn = FailPoolIn(), d=Depends(db.get_db)):
+    """Mark a pool as FAILED and refund all held orders & payments."""
+    return supplier_svc.fail_pool_and_refund(d, pid, reason=body.reason)
 
 
 @api.get("/pools/{pid}/orders")
@@ -332,3 +295,7 @@ def reset():
 app.include_router(api)
 app.include_router(onboarding_router)
 app.include_router(catalog_router)
+app.include_router(supplier_router)
+app.include_router(shg_router)
+app.include_router(wallet_router)
+app.include_router(ws.router)

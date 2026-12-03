@@ -7,7 +7,7 @@ def entry_hash(prev, etype, payload, ts):
     return hashlib.sha256(f"{prev}|{etype}|{canon(payload)}|{ts}".encode()).hexdigest()
 
 
-def append(d, etype, payload, retries=200):
+def append(d, etype, payload, retries=200, *, related_pool_id=None, related_order_id=None, related_payment_id=None):
     """Append without a transaction. Two concurrent writers both read the same tip and compute the same
     seq/prev; the unique indexes on seq and prev let exactly one insert win. The loser gets
     DuplicateKeyError, rereads the new tip and tries again, so the chain never forks or skips."""
@@ -18,6 +18,12 @@ def append(d, etype, payload, retries=200):
         ts = round(time.time(), 3)
         doc = {"seq": seq, "etype": etype, "payload": payload, "ts": ts, "prev": prev,
                "hash": entry_hash(prev, etype, payload, ts)}
+        if related_pool_id is not None:
+            doc["related_pool_id"] = related_pool_id
+        if related_order_id is not None:
+            doc["related_order_id"] = related_order_id
+        if related_payment_id is not None:
+            doc["related_payment_id"] = related_payment_id
         try:
             d.ledger.insert_one(doc)
             return doc

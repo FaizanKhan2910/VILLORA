@@ -25,7 +25,7 @@ class TestCatalogAndPoolWorkflow(unittest.TestCase):
         orig_orders_insert = self.mock_db.orders.insert_one
         orig_pools_insert = self.mock_db.pools.insert_one
 
-        def checked_orders_insert(doc):
+        def checked_orders_insert(doc, session=None):
             for r in self.mock_db.orders.rows:
                 if (
                     r.get("pool_id") == doc.get("pool_id")
@@ -36,7 +36,7 @@ class TestCatalogAndPoolWorkflow(unittest.TestCase):
                     raise DuplicateKeyError("uniq_pool_family_active")
                 if doc.get("idempotency_key") and r.get("idempotency_key") == doc.get("idempotency_key"):
                     raise DuplicateKeyError("uniq_order_idempotency")
-            return orig_orders_insert(doc)
+            return orig_orders_insert(doc, session=session)
 
         def checked_pools_insert(doc):
             for r in self.mock_db.pools.rows:
@@ -166,6 +166,8 @@ class TestCatalogAndPoolWorkflow(unittest.TestCase):
 
     def test_verified_join_creates_order_and_payment_and_blocks_duplicates_and_unverified(self):
         p_amul_id = self.client.post("/api/pools/match", headers=self.u1, json={"product_id": 11, "brand": "Amul"}).json()["pool_id"]
+        # Top up household wallet via manual demo mode
+        self.assertEqual(self.client.post("/api/wallet/topup", headers=self.u1, json={"amount": 5000}).status_code, 200)
 
         # Unverified family blocked
         r_pend = self.client.post(f"/api/pools/{p_amul_id}/join", headers=self.u_pending, json={"qty": 4})

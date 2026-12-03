@@ -11,7 +11,7 @@ def commit_hash(bid: dict, nonce: str) -> str:
 
 def unit_price(tiers, qty):
     for t in tiers:
-        hi = t["to_qty"] if t["to_qty"] is not None else float("inf")
+        hi = t.get("to_qty") if t.get("to_qty") is not None else float("inf")
         if t["from_qty"] <= qty <= hi:
             return t["price"]
     return None

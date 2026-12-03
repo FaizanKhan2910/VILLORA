@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Home, Phone, Search, ShieldCheck, Users } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Home, Phone, Search, ShieldCheck, Store, Users } from 'lucide-react';
 import { COPY, LANGUAGE_OPTIONS, type AppLanguage } from '../data/i18n';
 import {
   consumePostAuthRedirect,
@@ -19,6 +19,7 @@ import {
   type HouseholdSummary,
   type VillageRecord,
 } from '../lib/onboardingApi';
+import { registerSupplierProfile } from '../lib/supplierApi';
 import '../styles/villager.css';
 
 interface RegisterPageProps {
@@ -28,14 +29,33 @@ interface RegisterPageProps {
   onNavigate: (to: string) => void;
 }
 
-type Step = 'LANG' | 'MOBILE' | 'PROFILE' | 'VILLAGE' | 'HOUSEHOLD' | 'FAMILY' | 'DONE';
+type Step = 'LANG' | 'MOBILE' | 'SUPPLIER_BUSINESS' | 'PROFILE' | 'VILLAGE' | 'HOUSEHOLD' | 'FAMILY' | 'DONE';
 
 export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: RegisterPageProps) {
   const t = COPY[lang];
   const [mode, setMode] = useState<'register' | 'login'>(initialMode);
+  const [accountType, setAccountType] = useState<'VILLAGER' | 'SUPPLIER' | 'SHG_LEADER'>(() => {
+    if (typeof window !== 'undefined') {
+      const r = new URLSearchParams(window.location.search).get('role');
+      if (r === 'supplier') return 'SUPPLIER';
+      if (r === 'leader') return 'SHG_LEADER';
+    }
+    return 'VILLAGER';
+  });
   const [step, setStep] = useState<Step>(initialMode === 'login' ? 'MOBILE' : 'LANG');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Supplier Business Registration fields
+  const [supBusinessName, setSupBusinessName] = useState('');
+  const [supOwnerName, setSupOwnerName] = useState('');
+  const [supAddress, setSupAddress] = useState('');
+  const [supVillage, setSupVillage] = useState('Chinnapura');
+  const [supDistrict, setSupDistrict] = useState('Kolar');
+  const [supCategory, setSupCategory] = useState('Dairy & Daily Essentials');
+  const [supProducts, setSupProducts] = useState('Milk, Cooking Oil, Rice');
+  const [supLocations, setSupLocations] = useState('Chinnapura, Hosahalli, Kodigehalli');
+  const [supContact, setSupContact] = useState('');
 
   // Step 2: Mobile + OTP
   const [phone, setPhone] = useState('');
@@ -83,6 +103,20 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
     if (!hasAuthToken()) return;
     fetchRegistrationStatus()
       .then((res) => {
+        const roleUpper = (res.user.role || '').toUpperCase();
+        if (roleUpper === 'CAPTAIN' || roleUpper === 'ADMIN' || roleUpper === 'SHG' || roleUpper === 'GRAM_SEVAK') {
+          onNavigate(consumePostAuthRedirect('/verifier'));
+          return;
+        }
+        if (roleUpper === 'SUPPLIER') {
+          if (res.user.supplier_id || res.supplier) {
+            onNavigate(consumePostAuthRedirect('/supplier'));
+          } else {
+            setAccountType('SUPPLIER');
+            setStep('SUPPLIER_BUSINESS');
+          }
+          return;
+        }
         if (res.dashboard_state === 'FAMILY_VERIFIED' || res.next_step === 'COMPLETE') {
           onNavigate(consumePostAuthRedirect('/dashboard'));
           return;
@@ -129,10 +163,18 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
     setError(null);
     setBusy(true);
     try {
-      const res = await verifyOtp(phone, otp, mode, lang);
+      const res = await verifyOtp(phone, otp, mode, lang, accountType);
       const roleUpper = (res.user.role || '').toUpperCase();
-      if (roleUpper === 'CAPTAIN' || roleUpper === 'ADMIN') {
-        onNavigate(consumePostAuthRedirect('/leader'));
+      if (roleUpper === 'CAPTAIN' || roleUpper === 'ADMIN' || roleUpper === 'SHG' || roleUpper === 'GRAM_SEVAK' || (mode === 'register' && accountType === 'SHG_LEADER')) {
+        onNavigate(consumePostAuthRedirect('/verifier'));
+        return;
+      }
+      if (roleUpper === 'SUPPLIER' || res.user.supplier_id || (mode === 'register' && accountType === 'SUPPLIER')) {
+        if (res.user.supplier_id || res.supplier) {
+          onNavigate(consumePostAuthRedirect('/supplier'));
+          return;
+        }
+        setStep('SUPPLIER_BUSINESS');
         return;
       }
       if (res.dashboard_state === 'FAMILY_VERIFIED' || res.next_step === 'COMPLETE') {
@@ -280,7 +322,34 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
     }
   };
 
-  const stepOrder: Step[] = ['LANG', 'MOBILE', 'PROFILE', 'VILLAGE', 'HOUSEHOLD', 'FAMILY', 'DONE'];
+  const handleSaveSupplierBusiness = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      await registerSupplierProfile({
+        business_name: supBusinessName,
+        owner_name: supOwnerName,
+        mobile_number: phone || undefined,
+        address: supAddress,
+        village_or_town: supVillage,
+        district: supDistrict,
+        business_category: supCategory,
+        products_supplied: supProducts.split(',').map((s) => s.trim()).filter(Boolean),
+        available_delivery_locations: supLocations.split(',').map((s) => s.trim()).filter(Boolean),
+        serviceable_clusters: [1, 2],
+        contact_info: supContact || phone || undefined,
+      });
+      onNavigate('/supplier');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to register supplier business');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const stepOrder: Step[] = accountType === 'SUPPLIER'
+    ? ['LANG', 'MOBILE', 'SUPPLIER_BUSINESS']
+    : ['LANG', 'MOBILE', 'PROFILE', 'VILLAGE', 'HOUSEHOLD', 'FAMILY', 'DONE'];
   const currentIdx = stepOrder.indexOf(step);
 
   return (
@@ -333,6 +402,36 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
                   <small>{opt.englishName}</small>
                 </button>
               ))}
+            </div>
+            <p className="hs-label" style={{ marginTop: 14 }}>Choose Account Type</p>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: 16 }}>
+              <button
+                type="button"
+                className={`hs-lang-btn ${accountType === 'VILLAGER' ? 'selected' : ''}`}
+                onClick={() => setAccountType('VILLAGER')}
+              >
+                <Users size={18} style={{ marginBottom: 4 }} />
+                <span>Regular User / Villager</span>
+                <small>Join village pools & buy</small>
+              </button>
+              <button
+                type="button"
+                className={`hs-lang-btn ${accountType === 'SUPPLIER' ? 'selected' : ''}`}
+                onClick={() => setAccountType('SUPPLIER')}
+              >
+                <Store size={18} style={{ marginBottom: 4 }} />
+                <span>Supplier</span>
+                <small>List catalogue & fulfil</small>
+              </button>
+              <button
+                type="button"
+                className={`hs-lang-btn ${accountType === 'SHG_LEADER' ? 'selected' : ''}`}
+                onClick={() => setAccountType('SHG_LEADER')}
+              >
+                <ShieldCheck size={18} style={{ marginBottom: 4 }} />
+                <span>SHG Leader</span>
+                <small>Verify families & suppliers</small>
+              </button>
             </div>
             <button type="button" className="hs-btn hs-btn-primary" onClick={() => setStep('MOBILE')}>
               {t.continueBtn}
@@ -405,15 +504,77 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
                 type="button"
                 className="hs-btn hs-btn-secondary hs-btn-sm"
                 onClick={() => {
-                  setMode(mode === 'register' ? 'login' : 'register');
+                  const nextMode = mode === 'register' ? 'login' : 'register';
+                  setMode(nextMode);
                   setOtpSent(false);
                   setSimulatedOtp(null);
                   setError(null);
+                  if (nextMode === 'register') {
+                    setStep('LANG');
+                  }
                 }}
               >
                 {mode === 'register' ? t.alreadyRegisteredLink : t.newUserLink}
               </button>
             </div>
+          </section>
+        )}
+
+        {step === 'SUPPLIER_BUSINESS' && (
+          <section className="hs-card">
+            <h1 className="hs-title">
+              <Store size={20} style={{ verticalAlign: 'middle', marginRight: 8 }} />
+              Supplier Business Registration
+            </h1>
+            <p className="hs-subtitle">
+              Your supplier account also works as a regular Halli Santhe user — no separate account needed.
+            </p>
+            <div className="hs-field">
+              <label className="hs-label" htmlFor="sup-biz">Business / Supplier Name *</label>
+              <input id="sup-biz" className="hs-input" value={supBusinessName} onChange={(e) => setSupBusinessName(e.target.value)} placeholder="e.g. Kolar Dairy Cooperative" />
+            </div>
+            <div className="hs-field">
+              <label className="hs-label" htmlFor="sup-owner">Owner Name *</label>
+              <input id="sup-owner" className="hs-input" value={supOwnerName} onChange={(e) => setSupOwnerName(e.target.value)} placeholder="Full name of owner" />
+            </div>
+            <div className="hs-field">
+              <label className="hs-label" htmlFor="sup-addr">Business Address *</label>
+              <input id="sup-addr" className="hs-input" value={supAddress} onChange={(e) => setSupAddress(e.target.value)} placeholder="Shop / godown address" />
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div className="hs-field">
+                <label className="hs-label" htmlFor="sup-vil">Village / Town *</label>
+                <input id="sup-vil" className="hs-input" value={supVillage} onChange={(e) => setSupVillage(e.target.value)} />
+              </div>
+              <div className="hs-field">
+                <label className="hs-label" htmlFor="sup-dist">District *</label>
+                <input id="sup-dist" className="hs-input" value={supDistrict} onChange={(e) => setSupDistrict(e.target.value)} />
+              </div>
+            </div>
+            <div className="hs-field">
+              <label className="hs-label" htmlFor="sup-cat">Business Category *</label>
+              <input id="sup-cat" className="hs-input" value={supCategory} onChange={(e) => setSupCategory(e.target.value)} placeholder="Dairy, Grains, Cooking Oil..." />
+            </div>
+            <div className="hs-field">
+              <label className="hs-label" htmlFor="sup-prod">Products Supplied (comma-separated)</label>
+              <input id="sup-prod" className="hs-input" value={supProducts} onChange={(e) => setSupProducts(e.target.value)} />
+            </div>
+            <div className="hs-field">
+              <label className="hs-label" htmlFor="sup-loc">Available Delivery Locations (comma-separated)</label>
+              <input id="sup-loc" className="hs-input" value={supLocations} onChange={(e) => setSupLocations(e.target.value)} />
+            </div>
+            <div className="hs-field">
+              <label className="hs-label" htmlFor="sup-contact">Contact Info</label>
+              <input id="sup-contact" className="hs-input" value={supContact} onChange={(e) => setSupContact(e.target.value)} placeholder={phone || '+919845012345'} />
+            </div>
+            <button
+              type="button"
+              className="hs-btn hs-btn-primary"
+              disabled={busy || !supBusinessName.trim() || !supOwnerName.trim() || !supAddress.trim()}
+              onClick={handleSaveSupplierBusiness}
+            >
+              Complete Supplier Registration
+            </button>
           </section>
         )}
 

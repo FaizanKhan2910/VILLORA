@@ -81,25 +81,63 @@ class VerificationStatus(str, Enum):
 
 class PoolState(str, Enum):
     OPEN = "OPEN"
+    TARGET_REACHED = "TARGET_REACHED"
+    EXTENDED = "EXTENDED"
+    AWAITING_SUPPLIER = "AWAITING_SUPPLIER"
+    CONFIRMED = "CONFIRMED"
     BIDDING = "BIDDING"
     REVEAL = "REVEAL"
     AWARDING = "AWARDING"
+    MATCHED = "MATCHED"
+    PENDING_MATCH = "PENDING_MATCH"
     AWARDED = "AWARDED"
     IN_DELIVERY = "IN_DELIVERY"
+    COMPLETED = "COMPLETED"
     SETTLED = "SETTLED"
+    CANCELLED = "CANCELLED"
     FAILED = "FAILED"
 
 
+class MeasurementUnit(str, Enum):
+    GRAM = "gram"
+    KG = "kg"
+    LITRE = "litre"
+    ML = "ml"
+    PIECE = "piece"
+    PACKET = "packet"
+    BOX = "box"
+    DOZEN = "dozen"
+    BAG = "bag"
+    PACK = "pack"
+
+
+class SupplierAssignmentStatus(str, Enum):
+    PENDING_ACCEPTANCE = "PENDING_ACCEPTANCE"
+    ACCEPTED = "ACCEPTED"
+    REJECTED = "REJECTED"
+    IN_DELIVERY = "IN_DELIVERY"
+    COMPLETED = "COMPLETED"
+    CANCELLED = "CANCELLED"
+
+
 class OrderStatus(str, Enum):
+    PENDING = "pending"
     HELD = "held"
+    CONFIRMED = "confirmed"
+    IN_DELIVERY = "in_delivery"
+    DELIVERED = "delivered"
+    COMPLETED = "completed"
     CHARGED = "charged"
     DROPPED = "dropped"
     REFUNDED = "refunded"
     CANCELLED = "cancelled"
+    FAILED = "failed"
 
 
 class PaymentStatus(str, Enum):
     HELD = "held"
+    RESERVED = "reserved"
+    CAPTURED = "captured"
     CHARGED = "charged"
     RELEASED = "released"
     REFUNDED = "refunded"
@@ -116,9 +154,14 @@ class BidStatus(str, Enum):
 
 class DeliveryStatus(str, Enum):
     PENDING = "PENDING"
+    CONFIRMED = "CONFIRMED"
+    PREPARING = "PREPARING"
+    DISPATCHED = "DISPATCHED"
     IN_TRANSIT = "IN_TRANSIT"
+    DELIVERED_TO_PICKUP_POINT = "DELIVERED_TO_PICKUP_POINT"
     READY_FOR_PICKUP = "READY_FOR_PICKUP"
     DELIVERED = "DELIVERED"
+    COMPLETED = "COMPLETED"
     DISPUTED = "DISPUTED"
     CANCELLED = "CANCELLED"
 

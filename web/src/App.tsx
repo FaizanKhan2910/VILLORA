@@ -5,6 +5,7 @@ import {
   hasAuthToken,
   setPostAuthRedirect,
 } from './lib/onboardingApi';
+import { getDashboardPathForUser, getUserRoleCategory } from './components/DashboardSwitcher';
 import { navigate, useRoute } from './lib/router';
 import type { AppLanguage } from './data/i18n';
 import { CatalogPage } from './pages/CatalogPage';
@@ -12,9 +13,53 @@ import { LandingPage } from './pages/LandingPage';
 import { PoolPage } from './pages/PoolPage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { SupplierDashboardPage } from './pages/SupplierDashboardPage';
 import { VerifierDashboardPage } from './pages/VerifierDashboardPage';
 import { VillagerDashboardPage } from './pages/VillagerDashboardPage';
 import type { Language } from './types/scene';
+
+const APP_LANG_STORAGE_KEY = 'villora_app_lang';
+const SCENE_LANG_STORAGE_KEY = 'villora_lang';
+const VALID_APP_LANGS: AppLanguage[] = ['kn', 'te', 'hi', 'en'];
+
+function readStoredAppLang(): AppLanguage {
+  if (typeof window === 'undefined') return 'kn';
+  try {
+    const stored = window.localStorage.getItem(APP_LANG_STORAGE_KEY);
+    if (stored && VALID_APP_LANGS.includes(stored as AppLanguage)) {
+      return stored as AppLanguage;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 'kn';
+}
+
+function readStoredSceneLang(): Language {
+  if (typeof window === 'undefined') return 'en';
+  try {
+    const stored = window.localStorage.getItem(SCENE_LANG_STORAGE_KEY);
+    if (stored === 'en' || stored === 'kn') {
+      return stored;
+    }
+    const appStored = window.localStorage.getItem(APP_LANG_STORAGE_KEY);
+    if (appStored === 'en' || appStored === 'kn') {
+      return appStored;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 'en';
+}
+
+function writeStorage(key: string, value: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function isLegacyPoolUrl(): boolean {
   if (typeof window === 'undefined') return false;
@@ -30,8 +75,8 @@ function isLegacyPoolUrl(): boolean {
  */
 export function App() {
   const { pathname, route, goTo } = useRoute();
-  const [lang, setLang] = useState<Language>('en');
-  const [appLang, setAppLang] = useState<AppLanguage>('kn');
+  const [lang, setLang] = useState<Language>(readStoredSceneLang);
+  const [appLang, setAppLang] = useState<AppLanguage>(readStoredAppLang);
   const [legacyPool, setLegacyPool] = useState<boolean>(isLegacyPoolUrl);
   const authenticated = hasAuthToken();
 
@@ -41,13 +86,23 @@ export function App() {
     route.name === 'catalog' ||
     route.name === 'product' ||
     route.name === 'dashboard' ||
+    route.name === 'supplier' ||
     route.name === 'verifier';
 
   const handleAppLangChange = (next: AppLanguage) => {
     setAppLang(next);
+    writeStorage(APP_LANG_STORAGE_KEY, next);
     if (next === 'kn' || next === 'en') {
       setLang(next);
+      writeStorage(SCENE_LANG_STORAGE_KEY, next);
     }
+  };
+
+  const handleSceneLangChange = (next: Language) => {
+    setLang(next);
+    writeStorage(SCENE_LANG_STORAGE_KEY, next);
+    setAppLang(next);
+    writeStorage(APP_LANG_STORAGE_KEY, next);
   };
 
   useEffect(() => {
@@ -84,8 +139,23 @@ export function App() {
       setPostAuthRedirect(legacyPool ? '/pool/1' : pathname);
       setLegacyPool(false);
       navigate('/login', true);
+      return;
     }
-  }, [authenticated, isProtectedRoute, legacyPool, pathname]);
+    if (authenticated) {
+      const user = getAuthUser();
+      if (user) {
+        const roleCat = getUserRoleCategory(user);
+        const homeDash = getDashboardPathForUser(user);
+        if (route.name === 'supplier' && roleCat !== 'supplier') {
+          navigate(homeDash, true);
+        } else if (route.name === 'verifier' && roleCat !== 'leader') {
+          navigate(homeDash, true);
+        } else if (route.name === 'dashboard' && roleCat !== 'member') {
+          navigate(homeDash, true);
+        }
+      }
+    }
+  }, [authenticated, isProtectedRoute, legacyPool, pathname, route.name]);
 
   if (isProtectedRoute && !authenticated) {
     return (
@@ -110,8 +180,46 @@ export function App() {
   }
 
   if (route.name === 'dashboard') {
+    const currentUser = getAuthUser();
+    const roleCat = getUserRoleCategory(currentUser);
+    if (roleCat === 'supplier') {
+      return (
+        <SupplierDashboardPage
+          lang={appLang}
+          onLangChange={handleAppLangChange}
+          onNavigate={goTo}
+        />
+      );
+    }
+    if (roleCat === 'leader') {
+      return <VerifierDashboardPage lang={appLang} onNavigate={goTo} />;
+    }
     return (
       <VillagerDashboardPage
+        lang={appLang}
+        onLangChange={handleAppLangChange}
+        onNavigate={goTo}
+      />
+    );
+  }
+
+  if (route.name === 'supplier') {
+    const currentUser = getAuthUser();
+    const roleCat = getUserRoleCategory(currentUser);
+    if (currentUser && roleCat === 'leader') {
+      return <VerifierDashboardPage lang={appLang} onNavigate={goTo} />;
+    }
+    if (currentUser && roleCat === 'member') {
+      return (
+        <VillagerDashboardPage
+          lang={appLang}
+          onLangChange={handleAppLangChange}
+          onNavigate={goTo}
+        />
+      );
+    }
+    return (
+      <SupplierDashboardPage
         lang={appLang}
         onLangChange={handleAppLangChange}
         onNavigate={goTo}
@@ -149,7 +257,7 @@ export function App() {
       <PoolPage
         poolId={route.name === 'pool' ? route.poolId : 1}
         lang={lang}
-        onLangChange={setLang}
+        onLangChange={handleSceneLangChange}
         onNavigate={goTo}
         onBack={() => {
           setLegacyPool(false);
@@ -166,7 +274,7 @@ export function App() {
   return (
     <LandingPage
       lang={lang}
-      onLangChange={setLang}
+      onLangChange={handleSceneLangChange}
       onOpenPool={(poolId = 1) => {
         const target = `/pool/${poolId}`;
         if (!hasAuthToken()) {

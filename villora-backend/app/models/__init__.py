@@ -1,6 +1,12 @@
 """Public exports for Villora / Halli Santhe MongoDB schemas and canonical contracts."""
 from .auction import AwardContract, AwardDoc, BidDoc
-from .catalog import ProductDoc, SupplierDoc
+from .catalog import (
+    ProductDoc,
+    SupplierAssignmentDoc,
+    SupplierDoc,
+    SupplierPriceTier,
+    SupplierProductDoc,
+)
 from .common import (
     BidStatus,
     ComplaintStatus,
@@ -8,12 +14,14 @@ from .common import (
     DeliveryStatus,
     EntityId,
     LanguageCode,
+    MeasurementUnit,
     MongoModel,
     OrderStatus,
     PaymentStatus,
     PoolState,
     PriceTier,
     PyObjectId,
+    SupplierAssignmentStatus,
     Translations,
     UserRole,
     VerificationStatus,
@@ -28,7 +36,7 @@ from .identity import (
     VerificationAuditEntry,
     VillageDoc,
 )
-from .pool import OrderLineContract, OrderLineDoc, PoolContract, PoolDoc
+from .pool import OrderLineContract, OrderLineDoc, PoolContract, PoolDoc, PoolExtensionEntry
 from .settlement import (
     DeliveryDoc,
     LedgerEntryDoc,
@@ -40,6 +48,15 @@ from .settlement import (
     verify_pickup_otp,
 )
 from .validators import COLLECTION_VALIDATORS, apply_collection_validators
+from .wallet import (
+    WalletDoc,
+    WalletStatus,
+    WalletTransactionDoc,
+    WalletTxStatus,
+    WalletTxType,
+    paise_to_rupees,
+    rupees_to_paise,
+)
 
 __all__ = [
     "AwardContract",
@@ -58,6 +75,7 @@ __all__ = [
     "HouseholdMemberDoc",
     "LanguageCode",
     "LedgerEntryDoc",
+    "MeasurementUnit",
     "MongoModel",
     "NotificationDoc",
     "OrderLineContract",
@@ -73,7 +91,11 @@ __all__ = [
     "PriceTier",
     "ProductDoc",
     "PyObjectId",
+    "SupplierAssignmentDoc",
+    "SupplierAssignmentStatus",
     "SupplierDoc",
+    "SupplierPriceTier",
+    "SupplierProductDoc",
     "Translations",
     "UserDoc",
     "UserRole",
