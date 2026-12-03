@@ -4,31 +4,42 @@ import { HeroPanel } from '../components/HeroPanel';
 import { SceneViewport } from '../components/SceneViewport';
 import { TopHeader } from '../components/TopHeader';
 import { TRANSLATIONS } from '../data/translations';
+import { usePool } from '../hooks/usePool';
+import { navigate } from '../lib/router';
 import type { Language, SceneController, VillageId } from '../types/scene';
 
-export function LandingPage() {
-  const [lang, setLang] = useState<Language>('en');
+interface LandingPageProps {
+  lang?: Language;
+  onLangChange?: (lang: Language) => void;
+  onOpenPool?: (poolId?: number) => void;
+}
+
+const FALLBACK_FAMILIES_COUNT = 87;
+
+export function LandingPage({
+  lang: controlledLang,
+  onLangChange,
+  onOpenPool,
+}: LandingPageProps = {}) {
+  const [internalLang, setInternalLang] = useState<Language>('en');
+  const lang = controlledLang ?? internalLang;
+  const setLang = onLangChange ?? setInternalLang;
+
   const [activeVillage, setActiveVillage] = useState<VillageId>('chinnapura');
   const [introActive, setIntroActive] = useState(true);
   const [captionStage, setCaptionStage] = useState<0 | 1 | 2 | null>(null);
   const [panelHidden, setPanelHidden] = useState(false);
   const [villagesMenuOpen, setVillagesMenuOpen] = useState(false);
-  const [familiesCount, setFamiliesCount] = useState(87);
-  const [showPoolNotice, setShowPoolNotice] = useState(false);
 
+  const { pool, isLive } = usePool(1, 2500);
   const controllerRef = useRef<SceneController | null>(null);
 
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
 
-  // Subtle live family count ticker for Chinnapura collective pool
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setFamiliesCount((prev) => (prev >= 149 ? 87 : prev + 1));
-    }, 2200);
-    return () => window.clearInterval(timer);
-  }, []);
+  // Live family count synced from backend pool #1, with safe fallback when offline
+  const familiesCount = pool !== null ? pool.households : FALLBACK_FAMILIES_COUNT;
 
   const handleControllerReady = useCallback((ctrl: SceneController | null) => {
     controllerRef.current = ctrl;
@@ -37,14 +48,12 @@ export function LandingPage() {
   const handleSelectVillage = useCallback((id: VillageId) => {
     setActiveVillage(id);
     setPanelHidden(false);
-    setShowPoolNotice(false);
     controllerRef.current?.focusVillage(id);
   }, []);
 
   const handleReplayIntro = useCallback(() => {
     setActiveVillage('chinnapura');
     setPanelHidden(false);
-    setShowPoolNotice(false);
     controllerRef.current?.replayIntro();
   }, []);
 
@@ -53,11 +62,13 @@ export function LandingPage() {
   }, []);
 
   const handleJoinPool = useCallback(() => {
-    setActiveVillage('chinnapura');
-    setPanelHidden(false);
-    setShowPoolNotice(true);
-    controllerRef.current?.focusVillage('chinnapura');
-  }, []);
+    setVillagesMenuOpen(false);
+    if (onOpenPool) {
+      onOpenPool(1);
+    } else {
+      navigate('/pool/1');
+    }
+  }, [onOpenPool]);
 
   const handleExploreVillages = useCallback(() => {
     setVillagesMenuOpen(true);
@@ -102,7 +113,9 @@ export function LandingPage() {
         lang={lang}
         activeVillage={activeVillage}
         familiesCount={familiesCount}
-        showPoolNotice={showPoolNotice}
+        livePool={pool}
+        isPoolLive={isLive}
+        showPoolNotice={false}
         onJoinPool={handleJoinPool}
         onExploreVillages={handleExploreVillages}
         onSelectVillage={handleSelectVillage}

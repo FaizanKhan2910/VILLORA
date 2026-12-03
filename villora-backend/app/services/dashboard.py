@@ -1,0 +1,213 @@
+"""Villager dashboard aggregation service (pools, orders, real savings, family, notifications)."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Any, Optional
+
+from bson import ObjectId
+from pymongo.database import Database
+
+from ..auction import next_tier, unit_price
+from .onboarding import (
+    _serialize,
+    _serialize_public_household,
+    compute_dashboard_state,
+    find_user_family,
+)
+from ..auth import sanitize_user
+
+LIVE_ORDER_STATUSES = ["held", "charged"]
+
+
+def _pool_baskets_map(d: Database, pool_ids: list[Any]) -> dict[Any, tuple[float, int, int]]:
+    if not pool_ids:
+        return {}
+    out: dict[Any, tuple[float, int, int]] = {}
+    for row in d.orders.aggregate([
+        {"$match": {"pool_id": {"$in": pool_ids}, "status": {"$in": LIVE_ORDER_STATUSES}}},
+        {"$group": {"_id": "$pool_id", "total_qty": {"$sum": "$qty"}, "order_count": {"$sum": 1}, "hset": {"$addToSet": "$household_id"}}},
+    ]):
+        out[row["_id"]] = (float(row["total_qty"]), len(row["hset"]), int(row["order_count"]))
+    return out
+
+
+def list_villager_pools(d: Database, village_name: Optional[str] = None) -> list[dict[str, Any]]:
+    query: dict[str, Any] = {}
+    if village_name:
+        query["village"] = village_name
+    pools = list(d.pools.find(query).sort("_id", 1))
+    if not pools and village_name:
+        pools = list(d.pools.find().sort("_id", 1))
+    if not pools:
+        return []
+
+    pool_ids = [p["_id"] for p in pools]
+    prod_ids = list({p["product_id"] for p in pools})
+    baskets = _pool_baskets_map(d, pool_ids)
+    prods = {pr["_id"]: pr for pr in d.products.find({"_id": {"$in": prod_ids}})}
+
+    items = []
+    for p in pools:
+        q, n, oc = baskets.get(p["_id"], (0.0, 0, 0))
+        prod = prods.get(p["product_id"], {})
+        tiers = p.get("tiers", [])
+        cur_price = unit_price(tiers, q)
+        nq, npz = next_tier(tiers, q)
+        remaining = max(0.0, round(nq - q, 2)) if nq is not None else None
+        items.append({
+            "id": str(p["_id"]) if isinstance(p["_id"], ObjectId) else p["_id"],
+            "village": p.get("village"),
+            "cluster_id": str(p["cluster_id"]) if isinstance(p.get("cluster_id"), ObjectId) else p.get("cluster_id"),
+            "product_id": str(p["product_id"]) if isinstance(p["product_id"], ObjectId) else p["product_id"],
+            "product": prod.get("name_en") or prod.get("name"),
+            "product_kn": prod.get("name_kn"),
+            "brand": p.get("brand") or prod.get("brand") or "Standard",
+            "category": prod.get("category", "groceries"),
+            "unit": prod.get("unit", "unit"),
+            "images": prod.get("images", []),
+            "state": str(p.get("state", "open")).upper(),
+            "opens_at": p.get("opens_at"),
+            "closes_at": p.get("closes_at"),
+            "shop_price": p.get("shop_price"),
+            "total_qty": q,
+            "households": n,
+            "order_count": oc,
+            "current_unit_price": cur_price,
+            "next_tier_qty": nq,
+            "next_tier_price": npz,
+            "remaining_to_next_tier": remaining,
+            "tiers": tiers,
+        })
+    return items
+
+
+def list_family_orders(d: Database, user: dict[str, Any], family: Optional[dict[str, Any]]) -> list[dict[str, Any]]:
+    if not family:
+        return []
+    or_clauses: list[dict[str, Any]] = [{"family_id": family["_id"]}]
+    if family.get("household_id") is not None:
+        or_clauses.append({"household_id": family["household_id"], "family_id": {"$exists": False}})
+    orders = list(d.orders.find({"$or": or_clauses}).sort("created_at", -1))
+    if not orders:
+        return []
+
+    pool_ids = list({o["pool_id"] for o in orders})
+    pools = {p["_id"]: p for p in d.pools.find({"_id": {"$in": pool_ids}})}
+    prod_ids = list({p["product_id"] for p in pools.values()})
+    prods = {pr["_id"]: pr for pr in d.products.find({"_id": {"$in": prod_ids}})}
+    order_ids = [o["_id"] for o in orders]
+    deliveries = {deliv["order_line_id"]: deliv for deliv in d.deliveries.find({"order_line_id": {"$in": order_ids}})}
+
+    out = []
+    for o in orders:
+        p = pools.get(o["pool_id"], {})
+        prod = prods.get(p.get("product_id"), {})
+        deliv = deliveries.get(o["_id"])
+        award = p.get("award") or {}
+        eff_price = award.get("effective") or award.get("effective_unit_price")
+        out.append({
+            "id": str(o["_id"]) if isinstance(o["_id"], ObjectId) else o["_id"],
+            "pool_id": str(o["pool_id"]) if isinstance(o["pool_id"], ObjectId) else o["pool_id"],
+            "product": prod.get("name_en") or prod.get("name") or "Product",
+            "brand": p.get("brand") or prod.get("brand") or "Standard",
+            "unit": o.get("unit") or prod.get("unit") or "unit",
+            "qty": o["qty"],
+            "limit_price": o["limit_price"],
+            "shop_price": p.get("shop_price", o["limit_price"]),
+            "hold_amount": o["hold"],
+            "charged_amount": o.get("charged", 0),
+            "refunded_amount": o.get("refunded", 0),
+            "expected_unit_price": unit_price(p.get("tiers", []), o["qty"]) or p.get("shop_price"),
+            "final_unit_price": eff_price,
+            "status": o["status"],
+            "payment_status": "refunded" if o["status"] == "refunded" else ("charged" if o["status"] == "charged" else "held"),
+            "delivery_status": deliv.get("delivery_status") if deliv else ("PENDING" if o["status"] == "charged" else None),
+            "pickup_location": deliv.get("delivery_location") if deliv else (f"{p.get('village', 'Village')} Collection Point" if o["status"] == "charged" else None),
+            "created_at": o.get("created_at"),
+        })
+    return out
+
+
+def compute_family_savings(orders: list[dict[str, Any]]) -> dict[str, Any]:
+    """Compute real savings from charged/completed orders (shop_price vs final charged amount)."""
+    now = datetime.now(timezone.utc)
+    month_start = datetime(now.year, now.month, 1, tzinfo=timezone.utc)
+    total_savings = 0.0
+    monthly_savings = 0.0
+    completed_orders = 0
+    by_product: dict[str, dict[str, Any]] = {}
+
+    for o in orders:
+        if o["status"] != "charged":
+            continue
+        completed_orders += 1
+        shop_total = float(o["shop_price"]) * float(o["qty"])
+        paid_total = float(o["charged_amount"])
+        saved = max(0.0, round(shop_total - paid_total, 2))
+        total_savings = round(total_savings + saved, 2)
+
+        created = o.get("created_at")
+        is_this_month = False
+        if isinstance(created, (int, float)):
+            is_this_month = datetime.fromtimestamp(created, tz=timezone.utc) >= month_start
+        elif isinstance(created, datetime):
+            c_aware = created if created.tzinfo else created.replace(tzinfo=timezone.utc)
+            is_this_month = c_aware >= month_start
+        if is_this_month:
+            monthly_savings = round(monthly_savings + saved, 2)
+
+        key = f"{o['product']} ({o['brand']})"
+        if key not in by_product:
+            by_product[key] = {"product": o["product"], "brand": o["brand"], "orders": 0, "saved": 0.0, "shop_total": 0.0, "paid_total": 0.0}
+        by_product[key]["orders"] += 1
+        by_product[key]["saved"] = round(by_product[key]["saved"] + saved, 2)
+        by_product[key]["shop_total"] = round(by_product[key]["shop_total"] + shop_total, 2)
+        by_product[key]["paid_total"] = round(by_product[key]["paid_total"] + paid_total, 2)
+
+    return {
+        "total_savings": total_savings,
+        "monthly_savings": monthly_savings,
+        "completed_orders": completed_orders,
+        "by_product": list(by_product.values()),
+    }
+
+
+def get_villager_dashboard(d: Database, user: dict[str, Any]) -> dict[str, Any]:
+    uid = user["_id"]
+    family = find_user_family(d, uid)
+    state = compute_dashboard_state(user, family)
+
+    household = None
+    if family and family.get("household_id") is not None:
+        household = d.households.find_one({"_id": family["household_id"]})
+    elif user.get("household_id") is not None:
+        household = d.households.find_one({"_id": user["household_id"]})
+
+    village = None
+    vid = user.get("village_id") or (household.get("village_id") if household else None)
+    if vid is not None:
+        village = d.villages.find_one({"_id": vid})
+
+    village_name = village.get("name") if village else user.get("village_name")
+    pools = list_villager_pools(d, village_name)
+    orders = list_family_orders(d, user, family) if state == "FAMILY_VERIFIED" else []
+    savings = compute_family_savings(orders)
+
+    notifications = [_serialize(n) for n in d.notifications.find({"user_id": uid}).sort("created_at", -1).limit(20)]
+
+    pending_requests = []
+    if family and family.get("primary_contact_user_id") == uid:
+        pending_requests = [_serialize(r) for r in d.family_join_requests.find({"family_id": family["_id"], "status": "PENDING"})]
+
+    return {
+        "dashboard_state": state,
+        "user": sanitize_user(user),
+        "village": _serialize(village),
+        "household": _serialize_public_household(household),
+        "family": _serialize(family),
+        "pending_member_requests": pending_requests,
+        "pools": pools,
+        "orders": orders,
+        "savings": savings,
+        "notifications": notifications,
+    }

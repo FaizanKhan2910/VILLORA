@@ -1,4 +1,5 @@
-import hashlib, json, time
+import hashlib, random, time
+from pymongo.errors import DuplicateKeyError
 from .auction import canon
 
 
@@ -6,18 +7,30 @@ def entry_hash(prev, etype, payload, ts):
     return hashlib.sha256(f"{prev}|{etype}|{canon(payload)}|{ts}".encode()).hexdigest()
 
 
-def append(c, etype, payload):
-    row = c.execute("SELECT hash FROM ledger ORDER BY id DESC LIMIT 1").fetchone()
-    prev = row["hash"] if row else "GENESIS"
-    ts = round(time.time(), 3)
-    c.execute("INSERT INTO ledger(etype,payload,ts,prev,hash) VALUES(?,?,?,?,?)",
-              (etype, canon(payload), ts, prev, entry_hash(prev, etype, payload, ts)))
+def append(d, etype, payload, retries=200):
+    """Append without a transaction. Two concurrent writers both read the same tip and compute the same
+    seq/prev; the unique indexes on seq and prev let exactly one insert win. The loser gets
+    DuplicateKeyError, rereads the new tip and tries again, so the chain never forks or skips."""
+    for _ in range(retries):
+        tip = d.ledger.find_one(sort=[("seq", -1)], projection={"seq": 1, "hash": 1})
+        seq = tip["seq"] + 1 if tip else 1
+        prev = tip["hash"] if tip else "GENESIS"
+        ts = round(time.time(), 3)
+        doc = {"seq": seq, "etype": etype, "payload": payload, "ts": ts, "prev": prev,
+               "hash": entry_hash(prev, etype, payload, ts)}
+        try:
+            d.ledger.insert_one(doc)
+            return doc
+        except DuplicateKeyError:
+            time.sleep(random.uniform(0, 0.005))   # jitter so colliding writers spread out
+            continue
+    raise RuntimeError("ledger append kept colliding; too much contention")
 
 
-def verify(c):
-    prev = "GENESIS"
-    for r in c.execute("SELECT * FROM ledger ORDER BY id"):
-        if r["prev"] != prev or r["hash"] != entry_hash(prev, r["etype"], json.loads(r["payload"]), r["ts"]):
-            return {"ok": False, "broken_at": r["id"]}
-        prev = r["hash"]
+def verify(d):
+    prev, expect = "GENESIS", 1
+    for r in d.ledger.find(sort=[("seq", 1)]):
+        if r["seq"] != expect or r["prev"] != prev or r["hash"] != entry_hash(prev, r["etype"], r["payload"], r["ts"]):
+            return {"ok": False, "broken_at": r["seq"]}
+        prev, expect = r["hash"], expect + 1
     return {"ok": True, "broken_at": None}

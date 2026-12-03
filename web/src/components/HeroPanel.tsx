@@ -1,12 +1,15 @@
 import { ArrowLeft, Compass, MapPin, Sparkles, Users } from 'lucide-react';
 import { TRANSLATIONS } from '../data/translations';
 import { VILLAGES, VILLAGE_BY_ID } from '../data/villages';
+import type { Pool } from '../types/api';
 import type { Language, VillageId } from '../types/scene';
 
 interface HeroPanelProps {
   lang: Language;
   activeVillage: VillageId;
   familiesCount: number;
+  livePool?: Pool | null;
+  isPoolLive?: boolean;
   showPoolNotice: boolean;
   onJoinPool: () => void;
   onExploreVillages: () => void;
@@ -17,6 +20,8 @@ export function HeroPanel({
   lang,
   activeVillage,
   familiesCount,
+  livePool = null,
+  isPoolLive = false,
   showPoolNotice,
   onJoinPool,
   onExploreVillages,
@@ -25,6 +30,8 @@ export function HeroPanel({
   const t = TRANSLATIONS[lang];
   const village = VILLAGE_BY_ID[activeVillage];
   const isHub = activeVillage === 'chinnapura';
+
+  const displayUnitPrice = livePool?.current_unit_price ?? livePool?.shop_price ?? null;
 
   return (
     <aside className="hero-dock" aria-label="Halli Santhe overview panel">
@@ -60,9 +67,26 @@ export function HeroPanel({
             )}
 
             <div className="live-counter" aria-live="polite">
-              <span className="live-dot" aria-hidden="true" />
+              <span
+                className="live-dot"
+                aria-hidden="true"
+                style={
+                  isPoolLive
+                    ? undefined
+                    : { background: '#f0b84b', boxShadow: '0 0 8px rgba(240, 184, 75, 0.5)' }
+                }
+              />
               <span>
                 <strong>{familiesCount}</strong> / 150 {t.familiesJoined}
+                {livePool && (
+                  <>
+                    {' · '}
+                    <strong>
+                      {Number(livePool.total_qty.toFixed(2))} {livePool.unit}
+                    </strong>
+                    {displayUnitPrice !== null ? ` @ ₹${displayUnitPrice}` : ''}
+                  </>
+                )}
               </span>
             </div>
           </>
@@ -73,9 +97,7 @@ export function HeroPanel({
               <span>{village.taluk[lang]}</span>
             </div>
 
-            <h1 className="hero-title">
-              {village.name[lang]}
-            </h1>
+            <h1 className="hero-title">{village.name[lang]}</h1>
 
             <div className="village-landmark-tag">
               <span
@@ -88,6 +110,10 @@ export function HeroPanel({
             <p className="hero-subtitle">{village.description[lang]}</p>
 
             <div className="hero-actions">
+              <button type="button" className="btn-primary" onClick={onJoinPool}>
+                <Users size={16} />
+                <span>{t.ctaPrimary}</span>
+              </button>
               <button
                 type="button"
                 className="btn-secondary"

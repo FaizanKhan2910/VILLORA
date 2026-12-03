@@ -1,49 +1,133 @@
 import { useEffect, useState } from 'react';
+import { useRoute } from './lib/router';
+import type { AppLanguage } from './data/i18n';
+import { CatalogPage } from './pages/CatalogPage';
 import { LandingPage } from './pages/LandingPage';
 import { PoolPage } from './pages/PoolPage';
+import { ProductDetailPage } from './pages/ProductDetailPage';
+import { RegisterPage } from './pages/RegisterPage';
+import { VerifierDashboardPage } from './pages/VerifierDashboardPage';
+import { VillagerDashboardPage } from './pages/VillagerDashboardPage';
+import type { Language } from './types/scene';
 
-function isPoolRoute(): boolean {
+function isLegacyPoolUrl(): boolean {
   if (typeof window === 'undefined') return false;
   const path = window.location.pathname.toLowerCase();
   const hash = window.location.hash.toLowerCase();
   const params = new URLSearchParams(window.location.search);
-  return (
-    path === '/pool' ||
-    path === '/design/pool' ||
-    hash === '#/pool' ||
-    params.get('view') === 'pool'
-  );
+  return path === '/design/pool' || hash === '#/pool' || params.get('view') === 'pool';
 }
 
 /**
- * Root application shell — preserves LandingPage at `/` and mounts
- * the Pool Detail Design Prototype at `/pool` (or `#/pool`, `?view=pool`).
+ * Root application shell mounting the 3D Kolar Landing experience (`/`)
+ * alongside the Community Pool screen (`/pool` and `/pool/:id`).
  */
 export function App() {
-  const [showPool, setShowPool] = useState<boolean>(isPoolRoute);
+  const { route, goTo } = useRoute();
+  const [lang, setLang] = useState<Language>('en');
+  const [appLang, setAppLang] = useState<AppLanguage>('kn');
+  const [legacyPool, setLegacyPool] = useState<boolean>(isLegacyPoolUrl);
+
+  const handleAppLangChange = (next: AppLanguage) => {
+    setAppLang(next);
+    if (next === 'kn' || next === 'en') {
+      setLang(next);
+    }
+  };
 
   useEffect(() => {
-    const syncRoute = () => setShowPool(isPoolRoute());
-    window.addEventListener('popstate', syncRoute);
-    window.addEventListener('hashchange', syncRoute);
+    document.documentElement.lang =
+      route.name === 'register' ||
+      route.name === 'dashboard' ||
+      route.name === 'verifier' ||
+      route.name === 'catalog' ||
+      route.name === 'product'
+        ? appLang
+        : lang;
+  }, [appLang, lang, route.name]);
+
+  useEffect(() => {
+    const syncLegacy = () => setLegacyPool(isLegacyPoolUrl());
+    window.addEventListener('popstate', syncLegacy);
+    window.addEventListener('hashchange', syncLegacy);
     return () => {
-      window.removeEventListener('popstate', syncRoute);
-      window.removeEventListener('hashchange', syncRoute);
+      window.removeEventListener('popstate', syncLegacy);
+      window.removeEventListener('hashchange', syncLegacy);
     };
   }, []);
 
-  if (showPool) {
+  if (route.name === 'register') {
+    return (
+      <RegisterPage
+        initialMode={route.mode}
+        lang={appLang}
+        onLangChange={handleAppLangChange}
+        onNavigate={goTo}
+      />
+    );
+  }
+
+  if (route.name === 'dashboard') {
+    return (
+      <VillagerDashboardPage
+        lang={appLang}
+        onLangChange={handleAppLangChange}
+        onNavigate={goTo}
+      />
+    );
+  }
+
+  if (route.name === 'catalog') {
+    return (
+      <CatalogPage
+        lang={appLang}
+        onLangChange={handleAppLangChange}
+        onNavigate={goTo}
+      />
+    );
+  }
+
+  if (route.name === 'product') {
+    return (
+      <ProductDetailPage
+        productKey={route.productKey}
+        lang={appLang}
+        onLangChange={handleAppLangChange}
+        onNavigate={goTo}
+      />
+    );
+  }
+
+  if (route.name === 'verifier') {
+    return <VerifierDashboardPage lang={appLang} onNavigate={goTo} />;
+  }
+
+  if (route.name === 'pool' || legacyPool) {
     return (
       <PoolPage
+        poolId={route.name === 'pool' ? route.poolId : 1}
+        lang={lang}
+        onLangChange={setLang}
+        onNavigate={goTo}
         onBack={() => {
-          window.history.pushState({}, '', '/');
-          setShowPool(false);
+          setLegacyPool(false);
+          if (window.history.length > 1) {
+            window.history.back();
+          } else {
+            goTo('/catalog');
+          }
         }}
       />
     );
   }
 
-  return <LandingPage />;
+  return (
+    <LandingPage
+      lang={lang}
+      onLangChange={setLang}
+      onOpenPool={(poolId = 1) => goTo(`/pool/${poolId}`)}
+    />
+  );
 }
 
 export default App;
