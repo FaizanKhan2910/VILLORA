@@ -64,6 +64,8 @@ def compute_dashboard_state(user: Optional[dict[str, Any]], family: Optional[dic
         return "FAMILY_NEEDS_CORRECTION"
     if status == VerificationStatus.REJECTED.value:
         return "FAMILY_REJECTED"
+    if status == VerificationStatus.REVOKED.value:
+        return "FAMILY_REVOKED"
     if status == VerificationStatus.SUSPENDED.value:
         return "FAMILY_SUSPENDED"
     return "FAMILY_PENDING"

@@ -133,7 +133,7 @@ export function VillagerDashboardPage({ lang, onLangChange, onNavigate }: Villag
 
   const { dashboard_state: state, user, village, household, family, orders, savings, notifications, pending_member_requests } = data;
   const unreadCount = notifications.filter((n) => !n.is_read).length;
-  const isVerifier = user.role === 'CAPTAIN' || user.role === 'ADMIN' || (user.role === 'GRAM_SEVAK' && user.is_authorized_verifier);
+  const isVerifier = user.role === 'CAPTAIN' || user.role === 'ADMIN' || ((user.role === 'SHG' || user.role === 'GRAM_SEVAK') && user.is_authorized_verifier);
   const villageDisplay = village?.name ?? user.village_name ?? 'Your Village';
 
   return (

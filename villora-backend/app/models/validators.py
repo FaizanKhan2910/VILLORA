@@ -15,7 +15,7 @@ COLLECTION_VALIDATORS: dict[str, dict[str, Any]] = {
             "properties": {
                 "name": {"bsonType": "string", "minLength": 1},
                 "phone": {"bsonType": "string", "minLength": 8},
-                "role": {"enum": ["VILLAGER", "SUPPLIER", "CAPTAIN", "GRAM_SEVAK", "ADMIN"]},
+                "role": {"enum": ["VILLAGER", "SUPPLIER", "CAPTAIN", "SHG", "GRAM_SEVAK", "ADMIN"]},
                 "preferred_language": {"enum": ["kn", "te", "hi", "en"]},
                 "is_active": {"bsonType": "bool"},
                 "is_phone_verified": {"bsonType": "bool"},
@@ -54,7 +54,7 @@ COLLECTION_VALIDATORS: dict[str, dict[str, Any]] = {
                 "village": {"bsonType": "string", "minLength": 1},
                 "name": {"bsonType": "string", "minLength": 1},
                 "phone": {"bsonType": "string", "minLength": 8},
-                "verification_status": {"enum": ["PENDING", "UNDER_REVIEW", "VERIFIED", "REJECTED", "NEEDS_REVIEW", "NEEDS_CORRECTION", "SUSPENDED"]},
+                "verification_status": {"enum": ["PENDING", "UNDER_REVIEW", "VERIFIED", "REJECTED", "REVOKED", "NEEDS_REVIEW", "NEEDS_CORRECTION", "SUSPENDED"]},
             },
         }
     },
@@ -66,7 +66,7 @@ COLLECTION_VALIDATORS: dict[str, dict[str, Any]] = {
                 "family_code": {"bsonType": "string", "minLength": 3},
                 "family_name": {"bsonType": "string", "minLength": 1},
                 "member_count": {"bsonType": ["int", "long"], "minimum": 1},
-                "verification_status": {"enum": ["PENDING", "UNDER_REVIEW", "VERIFIED", "REJECTED", "NEEDS_REVIEW", "NEEDS_CORRECTION", "SUSPENDED"]},
+                "verification_status": {"enum": ["PENDING", "UNDER_REVIEW", "VERIFIED", "REJECTED", "REVOKED", "NEEDS_REVIEW", "NEEDS_CORRECTION", "SUSPENDED"]},
                 "is_active": {"bsonType": "bool"},
             },
         }
@@ -78,7 +78,7 @@ COLLECTION_VALIDATORS: dict[str, dict[str, Any]] = {
             "properties": {
                 "name": {"bsonType": "string", "minLength": 1},
                 "relationship": {"bsonType": "string", "minLength": 1},
-                "verification_status": {"enum": ["PENDING", "UNDER_REVIEW", "VERIFIED", "REJECTED", "NEEDS_REVIEW", "NEEDS_CORRECTION", "SUSPENDED"]},
+                "verification_status": {"enum": ["PENDING", "UNDER_REVIEW", "VERIFIED", "REJECTED", "REVOKED", "NEEDS_REVIEW", "NEEDS_CORRECTION", "SUSPENDED"]},
             },
         }
     },

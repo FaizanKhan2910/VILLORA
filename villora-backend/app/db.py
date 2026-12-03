@@ -249,6 +249,12 @@ def ensure_indexes(d: Database):
     d.family_join_requests.create_index([("user_id", ASCENDING), ("family_id", ASCENDING)], name="family_join_user")
     d.household_join_requests.create_index([("household_id", ASCENDING), ("status", ASCENDING)], name="hh_join_status")
 
+    # --- Verification Audit Logs (Append-only) ---
+    d.verification_audit_logs.create_index([("family_id", ASCENDING), ("timestamp", DESCENDING)], name="audit_family_ts")
+    d.verification_audit_logs.create_index([("verifier_id", ASCENDING), ("timestamp", DESCENDING)], name="audit_verifier_ts")
+    d.verification_audit_logs.create_index([("action", ASCENDING), ("timestamp", DESCENDING)], name="audit_action_ts")
+    d.verification_audit_logs.create_index([("village_id", ASCENDING), ("timestamp", DESCENDING)], name="audit_village_ts")
+
 
 def run_in_transaction(fn, *, require_txn: bool = False):
     """Execute `fn(session)` inside a MongoDB transaction when supported (replica set / Atlas).
@@ -282,6 +288,7 @@ def init(reset=False):
             "products", "suppliers", "pools", "orders", "bids", "awards", "payments",
             "deliveries", "ledger", "notifications", "otp_challenges", "revoked_tokens",
             "family_join_requests", "household_join_requests", "village_requests",
+            "verification_audit_logs",
         ):
             d.drop_collection(name)
     ensure_indexes(d)

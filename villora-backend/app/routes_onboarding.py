@@ -87,6 +87,11 @@ class VerificationDecisionIn(BaseModel):
     method: str = Field(default="CAPTAIN_REVIEW", max_length=64)
 
 
+class RevokeVerificationIn(BaseModel):
+    reason: str = Field(..., min_length=3, max_length=500)
+    category: str = Field(default="OTHER", max_length=64)
+
+
 class JoinPoolIn(BaseModel):
     qty: float = Field(..., gt=0)
     limit_price: Optional[float] = Field(default=None, gt=0)
@@ -327,7 +332,92 @@ def verification_pending(
     verifier: dict[str, Any] = Depends(auth.require_verifier),
     d: Database = Depends(db.get_db),
 ):
-    return verification.list_pending_verifications(d)
+    return verification.list_pending_verifications(d, verifier)
+
+
+@router.get("/verification/overview")
+def verification_overview(
+    verifier: dict[str, Any] = Depends(auth.require_verifier),
+    d: Database = Depends(db.get_db),
+):
+    return verification.get_shg_overview(d, verifier)
+
+
+@router.get("/verification/families")
+def verification_families(
+    status: Optional[str] = None,
+    search: Optional[str] = None,
+    village_id: Optional[str] = None,
+    sort_order: str = "oldest",
+    page: int = 1,
+    page_size: int = 20,
+    verifier: dict[str, Any] = Depends(auth.require_verifier),
+    d: Database = Depends(db.get_db),
+):
+    return verification.list_families_filtered(
+        d,
+        verifier,
+        status=status,
+        search=search,
+        village_id=village_id,
+        sort_order=sort_order,
+        page=max(1, page),
+        page_size=min(100, max(1, page_size)),
+    )
+
+
+@router.get("/verification/families/{family_id}")
+def verification_family_detail(
+    family_id: str,
+    verifier: dict[str, Any] = Depends(auth.require_verifier),
+    d: Database = Depends(db.get_db),
+):
+    return verification.get_family_verification_detail(d, verifier, family_id)
+
+
+@router.get("/verification/history")
+def verification_history(
+    action: Optional[str] = None,
+    family_code: Optional[str] = None,
+    village_id: Optional[str] = None,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+    page: int = 1,
+    page_size: int = 25,
+    verifier: dict[str, Any] = Depends(auth.require_verifier),
+    d: Database = Depends(db.get_db),
+):
+    return verification.list_verification_history(
+        d,
+        verifier,
+        action=action,
+        family_code=family_code,
+        village_id=village_id,
+        date_from=date_from,
+        date_to=date_to,
+        page=max(1, page),
+        page_size=min(100, max(1, page_size)),
+    )
+
+
+@router.get("/verification/activity")
+def verification_activity(
+    verifier: dict[str, Any] = Depends(auth.require_verifier),
+    d: Database = Depends(db.get_db),
+):
+    return verification.get_verifier_activity(d, verifier)
+
+
+@router.post("/verification/{family_id}/revoke")
+def verification_revoke(
+    family_id: str,
+    body: RevokeVerificationIn,
+    verifier: dict[str, Any] = Depends(auth.require_verifier),
+    d: Database = Depends(db.get_db),
+):
+    return verification.revoke_verification(
+        d, verifier, family_id=family_id, reason=body.reason, category=body.category
+    )
 
 
 @router.post("/verification/{family_id}/approve")

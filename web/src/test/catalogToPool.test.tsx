@@ -213,6 +213,7 @@ describe('Catalog -> Product -> Brand -> Pool -> Order Flow', () => {
 
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(/Milk \(Amul\)/i);
     expect(screen.getByText(/Lakshmi Family/i)).toBeInTheDocument();
+    expect(await screen.findByText(/viewing now/i)).toBeInTheDocument();
 
     // Increase quantity from 2 -> 4 and confirm
     fireEvent.click(screen.getByRole('button', { name: /Increase quantity/i }));

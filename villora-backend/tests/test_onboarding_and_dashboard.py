@@ -147,6 +147,21 @@ class _InMemoryCollection:
             modified_count = 1
         return _Res()
 
+    def find_one_and_update(self, query: dict[str, Any], update: dict[str, Any], return_document=None, session=None):
+        target = None
+        for r in self.rows:
+            if _match_doc(r, query):
+                target = r
+                break
+        if target is None:
+            return None
+        if "$set" in update:
+            target.update(update["$set"])
+        if "$push" in update:
+            for k, v in update["$push"].items():
+                target.setdefault(k, []).append(v)
+        return dict(target)
+
     def aggregate(self, pipeline: list[dict[str, Any]]):
         docs = list(self.rows)
         for stage in pipeline:
