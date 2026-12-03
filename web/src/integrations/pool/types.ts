@@ -52,11 +52,4 @@ export interface PoolClient {
   }): Promise<{ ok: boolean; orderRef?: string; reason?: string }>;
   listMyOrders(memberRef: string): Promise<OrderView[]>;
   subscribe(poolId: number, cb: (p: PoolSummary) => void): () => void;
-  commitBid(poolId: number, supplierId: number, hash: string): Promise<void>;
-  revealBid(
-    poolId: number,
-    supplierId: number,
-    bid: unknown,
-    nonce: string
-  ): Promise<{ valid: boolean }>;
 }

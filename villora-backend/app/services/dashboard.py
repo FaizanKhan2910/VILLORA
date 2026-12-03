@@ -109,14 +109,29 @@ def list_family_orders(d: Database, user: dict[str, Any], family: Optional[dict[
     prods = {pr["_id"]: pr for pr in d.products.find({"_id": {"$in": prod_ids}})}
     order_ids = [o["_id"] for o in orders]
     deliveries = {deliv["order_line_id"]: deliv for deliv in d.deliveries.find({"order_line_id": {"$in": order_ids}})}
+    payments = {pay["order_line_id"]: pay for pay in d.payments.find({"order_line_id": {"$in": order_ids}})}
 
     out = []
     for o in orders:
         p = pools.get(o["pool_id"], {})
         prod = prods.get(p.get("product_id"), {})
         deliv = deliveries.get(o["_id"])
+        pay = payments.get(o["_id"])
         award = p.get("award") or {}
         eff_price = award.get("effective") or award.get("effective_unit_price")
+        raw_pay_status = str(pay.get("status", "")).lower() if pay else ""
+        if raw_pay_status in ("charged", "released"):
+            derived_payment_status = "captured"
+        elif raw_pay_status in ("refunded", "failed", "cancelled"):
+            derived_payment_status = raw_pay_status
+        elif o["status"] in ("refunded", "cancelled", "dropped", "failed"):
+            derived_payment_status = "refunded" if o["status"] in ("refunded", "cancelled", "dropped") else "failed"
+        elif o["status"] in ("charged", "completed"):
+            derived_payment_status = "captured"
+        else:
+            derived_payment_status = "reserved"
+
+        shop_price_val = o.get("shop_price_snapshot") if o.get("shop_price_snapshot") is not None else p.get("shop_price", o["limit_price"])
         out.append({
             "id": str(o["_id"]) if isinstance(o["_id"], ObjectId) else o["_id"],
             "pool_id": str(o["pool_id"]) if isinstance(o["pool_id"], ObjectId) else o["pool_id"],
@@ -125,30 +140,31 @@ def list_family_orders(d: Database, user: dict[str, Any], family: Optional[dict[
             "unit": o.get("unit") or prod.get("unit") or "unit",
             "qty": o["qty"],
             "limit_price": o["limit_price"],
-            "shop_price": p.get("shop_price", o["limit_price"]),
+            "shop_price": shop_price_val,
             "hold_amount": o["hold"],
             "reserved_amount": o["hold"] if o["status"] in ("held", "confirmed", "in_delivery") else 0,
             "final_amount": o.get("final_amount") or o.get("charged", 0),
             "charged_amount": o.get("charged", 0),
             "refunded_amount": o.get("refunded", 0),
-            "expected_unit_price": unit_price(p.get("tiers", []), o["qty"]) or p.get("shop_price"),
-            "final_unit_price": eff_price or o.get("unit_price_snapshot"),
+            "expected_unit_price": unit_price(p.get("tiers", []), o["qty"]) or shop_price_val,
+            "final_unit_price": o.get("unit_price_snapshot") or eff_price,
             "status": o["status"],
             "pool_state": str(p.get("state", "open")).upper(),
             "expected_delivery_at": p.get("expected_delivery_at"),
             "delivery_stage": p.get("delivery_stage"),
-            "payment_status": "refunded" if o["status"] in ("refunded", "cancelled") else ("captured" if o["status"] in ("charged", "completed") else "reserved"),
+            "payment_status": derived_payment_status,
             "delivery_status": deliv.get("delivery_status") if deliv else ("PENDING" if o["status"] in ("charged", "confirmed", "in_delivery") else None),
             "delivery_id": str(deliv["_id"]) if deliv and isinstance(deliv.get("_id"), ObjectId) else (deliv.get("_id") if deliv else None),
             "pickup_otp": deliv.get("pickup_otp_demo") if deliv and deliv.get("delivery_status") != "DELIVERED" else None,
-            "pickup_location": deliv.get("delivery_location") if deliv else (f"{p.get('village', 'Village')} Collection Point" if o["status"] == "charged" else None),
+            "pickup_location": deliv.get("delivery_location") if deliv else (f"{p.get('village', 'Village')} Collection Point" if o["status"] in ("charged", "completed") else None),
+            "delivered_at": o.get("delivered_at") or (deliv.get("delivered_at") if deliv else None),
             "created_at": o.get("created_at"),
         })
     return out
 
 
 def compute_family_savings(orders: list[dict[str, Any]]) -> dict[str, Any]:
-    """Compute real savings from charged/completed orders (shop_price vs final charged amount)."""
+    """Compute real savings from completed/charged and paid orders (shop_price vs final charged amount)."""
     now = datetime.now(timezone.utc)
     month_start = datetime(now.year, now.month, 1, tzinfo=timezone.utc)
     total_savings = 0.0
@@ -157,20 +173,28 @@ def compute_family_savings(orders: list[dict[str, Any]]) -> dict[str, Any]:
     by_product: dict[str, dict[str, Any]] = {}
 
     for o in orders:
-        if o["status"] != "charged":
+        status = str(o.get("status", "")).lower()
+        pay_status = str(o.get("payment_status", "")).lower()
+        paid_total = float(o.get("charged_amount") or 0.0)
+        if status not in ("completed", "charged"):
             continue
+        if pay_status not in ("captured", "charged", "released"):
+            continue
+        if paid_total <= 0:
+            continue
+
         completed_orders += 1
-        shop_total = float(o["shop_price"]) * float(o["qty"])
-        paid_total = float(o["charged_amount"])
+        shop_unit = float(o.get("shop_price_snapshot") or o.get("shop_price") or o.get("limit_price") or 0.0)
+        shop_total = shop_unit * float(o["qty"])
         saved = max(0.0, round(shop_total - paid_total, 2))
         total_savings = round(total_savings + saved, 2)
 
-        created = o.get("created_at")
+        ts = o.get("delivered_at") or o.get("created_at")
         is_this_month = False
-        if isinstance(created, (int, float)):
-            is_this_month = datetime.fromtimestamp(created, tz=timezone.utc) >= month_start
-        elif isinstance(created, datetime):
-            c_aware = created if created.tzinfo else created.replace(tzinfo=timezone.utc)
+        if isinstance(ts, (int, float)):
+            is_this_month = datetime.fromtimestamp(ts, tz=timezone.utc) >= month_start
+        elif isinstance(ts, datetime):
+            c_aware = ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
             is_this_month = c_aware >= month_start
         if is_this_month:
             monthly_savings = round(monthly_savings + saved, 2)

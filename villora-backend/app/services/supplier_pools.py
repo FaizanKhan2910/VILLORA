@@ -560,6 +560,7 @@ def confirm_pool_fulfilment(
                     delivery_location=pool.get("village"),
                     expected_delivery_at=deliv_eta,
                     pickup_otp_hash=hash_pickup_otp(otp_plain),
+                    otp_expires_at=now + timedelta(hours=72),
                 ).to_mongo()
                 deliv["household_id"] = o.get("household_id")
                 deliv["family_id"] = o.get("family_id")

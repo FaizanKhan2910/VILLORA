@@ -133,7 +133,13 @@ class TestSupplierCatalogueAndFulfilment(unittest.TestCase):
         sp = prod_res.json()["product"]
         master_pid = sp["product_id"]
 
-        # Villagers discover product and match/create pool
+        # Seed an open pool for this product and let villagers discover it via /api/pools/match
+        self.mock_db.pools.insert_one({
+            "_id": 100, "product_id": master_pid, "brand": "Amul", "cluster_id": 1, "village_id": 1,
+            "village": "Chinnapura", "state": "OPEN", "created_by_supplier": True,
+            "shop_price": 55.0, "tiers": [{"from_qty": 0, "to_qty": 49, "price": 55}, {"from_qty": 50, "to_qty": 99, "price": 50}, {"from_qty": 100, "to_qty": None, "price": 45}],
+            "minimum_demand": 20, "maximum_demand": 1000,
+        })
         m = self.client.post("/api/pools/match", headers=self.v1_headers, json={"product_id": master_pid, "brand": "Amul"})
         self.assertEqual(m.status_code, 200)
         pool_id = m.json()["pool_id"]
@@ -203,11 +209,26 @@ class TestSupplierCatalogueAndFulfilment(unittest.TestCase):
         self.assertTrue(ok2.json()["pool_progress"]["all_delivered"])
         self.assertEqual(ok2.json()["released_70_amount"], 1925.0)
 
+        # Premature release within 48-hour complaint window is blocked
+        premature = self.client.post(f"/api/supplier/settlements/{assignment_id}/release-final", headers=sup_headers)
+        self.assertEqual(premature.status_code, 409)
+
+        # Simulate 49 hours elapsed since delivery completion
+        from datetime import datetime, timedelta, timezone
+        past_49h = datetime.now(timezone.utc) - timedelta(hours=49)
+        for row in self.mock_db.deliveries.rows:
+            row["delivered_at"] = past_49h
+
         # Release final 30% -> 100% settled
         fin = self.client.post(f"/api/supplier/settlements/{assignment_id}/release-final", headers=sup_headers)
         self.assertEqual(fin.status_code, 200)
         self.assertEqual(fin.json()["settlement_status"], "RELEASED_100")
         self.assertEqual(fin.json()["released_30_amount"], 825.0)
+
+        # Duplicate settlement call is idempotent (no duplicate release)
+        fin_dup = self.client.post(f"/api/supplier/settlements/{assignment_id}/release-final", headers=sup_headers)
+        self.assertEqual(fin_dup.status_code, 200)
+        self.assertTrue(fin_dup.json().get("already_released"))
 
         # Ledger integrity check passes
         led = self.client.get("/api/ledger/verify").json()
@@ -222,6 +243,11 @@ class TestSupplierCatalogueAndFulfilment(unittest.TestCase):
         }).json()["product"]
 
         self.assertEqual(self.client.post("/api/wallet/topup", headers=self.v1_headers, json={"amount": 10000}).status_code, 200)
+        self.mock_db.pools.insert_one({
+            "_id": 201, "product_id": p_unver["product_id"], "brand": "Local", "cluster_id": 1, "village_id": 1,
+            "village": "Chinnapura", "state": "OPEN", "shop_price": 450.0,
+            "tiers": [{"from_qty": 0, "to_qty": None, "price": 450.0}], "minimum_demand": 5, "maximum_demand": 500,
+        })
         m = self.client.post("/api/pools/match", headers=self.v1_headers, json={"product_id": p_unver["product_id"], "brand": "Local"})
         pool_id = m.json()["pool_id"]
         self.client.post(f"/api/pools/{pool_id}/join", headers=self.v1_headers, json={"qty": 10})
@@ -240,6 +266,11 @@ class TestSupplierCatalogueAndFulfilment(unittest.TestCase):
             "name": "Ragi", "brand": "Kolar", "category": "Rice and grains", "unit": "kg",
             "available_stock": 200, "pricing_tiers": [{"min_qty": 1, "max_qty": None, "price_per_unit": 42}],
         }).json()["product"]
+        self.mock_db.pools.insert_one({
+            "_id": 202, "product_id": p_ver["product_id"], "brand": "Kolar", "cluster_id": 1, "village_id": 1,
+            "village": "Chinnapura", "state": "OPEN", "shop_price": 42.0,
+            "tiers": [{"from_qty": 0, "to_qty": None, "price": 42.0}], "minimum_demand": 5, "maximum_demand": 500,
+        })
         m2 = self.client.post("/api/pools/match", headers=self.v1_headers, json={"product_id": p_ver["product_id"], "brand": "Kolar"})
         pid2 = m2.json()["pool_id"]
         self.client.post(f"/api/pools/{pid2}/join", headers=self.v1_headers, json={"qty": 20})

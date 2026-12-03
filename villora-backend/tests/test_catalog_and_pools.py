@@ -137,12 +137,40 @@ class TestCatalogAndPoolWorkflow(unittest.TestCase):
         empty = self.client.get("/api/catalog/products?q=nonexistent", headers=self.u1).json()["products"]
         self.assertEqual(empty, [])
 
+    def _seed_supplier_pool(self, pool_id: int, product_id: int, brand: str, shop_price: float, cluster_id: int = 1):
+        self.mock_db.pools.insert_one({
+            "_id": pool_id,
+            "product_id": product_id,
+            "brand": brand,
+            "cluster_id": cluster_id,
+            "village_id": cluster_id,
+            "village": "Chinnapura" if cluster_id == 1 else "Mulbagal Town",
+            "state": "OPEN",
+            "created_by_supplier": True,
+            "supplier_id": 1,
+            "shop_price": shop_price,
+            "tiers": [
+                {"from_qty": 0, "to_qty": 49, "price": round(shop_price * 0.95, 2)},
+                {"from_qty": 50, "to_qty": None, "price": round(shop_price * 0.85, 2)},
+            ],
+            "minimum_demand": 20,
+            "maximum_demand": 1000,
+        })
+
     def test_brand_separation_and_idempotent_pool_matching(self):
-        # Match Amul in cluster 1 -> creates pool 1
+        # Without a supplier-created pool, /api/pools/match must return 404 (no auto-creation)
+        missing = self.client.post("/api/pools/match", headers=self.u1, json={"product_id": 11, "brand": "Amul"})
+        self.assertEqual(missing.status_code, 404)
+
+        # Seed supplier-created pools for Amul and Nandini
+        self._seed_supplier_pool(1, 11, "Amul", 56.0)
+        self._seed_supplier_pool(2, 12, "Nandini", 48.0)
+
+        # Match Amul in cluster 1 -> returns existing supplier pool 1
         m1 = self.client.post("/api/pools/match", headers=self.u1, json={"product_id": 11, "brand": "Amul"})
         self.assertEqual(m1.status_code, 200)
         p_amul_id = m1.json()["pool_id"]
-        self.assertTrue(m1.json()["created"])
+        self.assertFalse(m1.json()["created"])
 
         # Refresh / second call returns same pool, created=False
         m1_again = self.client.post("/api/pools/match", headers=self.u2, json={"product_id": 11, "brand": "Amul"})
@@ -150,7 +178,7 @@ class TestCatalogAndPoolWorkflow(unittest.TestCase):
         self.assertEqual(m1_again.json()["pool_id"], p_amul_id)
         self.assertFalse(m1_again.json()["created"])
 
-        # Match Nandini -> creates a SEPARATE pool
+        # Match Nandini -> returns SEPARATE pool
         m2 = self.client.post("/api/pools/match", headers=self.u1, json={"product_id": 12, "brand": "Nandini"})
         self.assertEqual(m2.status_code, 200)
         p_nandini_id = m2.json()["pool_id"]
@@ -165,6 +193,7 @@ class TestCatalogAndPoolWorkflow(unittest.TestCase):
         self.assertEqual(bad_cluster.status_code, 403)
 
     def test_verified_join_creates_order_and_payment_and_blocks_duplicates_and_unverified(self):
+        self._seed_supplier_pool(1, 11, "Amul", 56.0)
         p_amul_id = self.client.post("/api/pools/match", headers=self.u1, json={"product_id": 11, "brand": "Amul"}).json()["pool_id"]
         # Top up household wallet via manual demo mode
         self.assertEqual(self.client.post("/api/wallet/topup", headers=self.u1, json={"amount": 5000}).status_code, 200)
@@ -233,6 +262,7 @@ class TestCatalogAndPoolWorkflow(unittest.TestCase):
         self.assertEqual(r_closed.status_code, 409)
 
     def test_real_time_viewer_presence_tracking(self):
+        self._seed_supplier_pool(1, 11, "Amul", 56.0)
         p_id = self.client.post("/api/pools/match", headers=self.u1, json={"product_id": 11, "brand": "Amul"}).json()["pool_id"]
         r1 = self.client.post(f"/api/pools/{p_id}/presence", json={"viewer_id": "tab-1"})
         self.assertEqual(r1.status_code, 200)

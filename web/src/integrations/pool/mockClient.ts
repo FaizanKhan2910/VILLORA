@@ -1,4 +1,3 @@
-import { commitHash } from '../../lib/canon';
 import type { OrderView, PoolClient, PoolSummary } from './types';
 
 const MOCK_POOLS: PoolSummary[] = [
@@ -81,9 +80,6 @@ const MOCK_ORDERS_BY_MEMBER: Record<string, OrderView[]> = {
   ],
 };
 
-const COMMITS = new Map<string, string>();
-const REVEALS = new Map<string, { valid: boolean; bid: unknown }>();
-
 function clonePool(p: PoolSummary): PoolSummary {
   return { ...p, tiers: p.tiers.map((t) => ({ ...t })) };
 }
@@ -146,32 +142,5 @@ export const mockPoolClient: PoolClient = {
       if (latest) cb(clonePool(latest));
     }, 2000);
     return () => window.clearInterval(timer);
-  },
-
-  async commitBid(poolId: number, supplierId: number, hash: string): Promise<void> {
-    const key = `${poolId}:${supplierId}`;
-    if (COMMITS.has(key)) {
-      throw new Error('You have already sealed a bid for this pool.');
-    }
-    COMMITS.set(key, hash);
-  },
-
-  async revealBid(
-    poolId: number,
-    supplierId: number,
-    bid: unknown,
-    nonce: string
-  ): Promise<{ valid: boolean }> {
-    const key = `${poolId}:${supplierId}`;
-    const committed = COMMITS.get(key);
-    if (!committed) {
-      throw new Error('No sealed commitment found for this pool.');
-    }
-    const actual = await commitHash(bid, nonce);
-    const valid = actual === committed;
-    if (valid) {
-      REVEALS.set(key, { valid: true, bid });
-    }
-    return { valid };
   },
 };

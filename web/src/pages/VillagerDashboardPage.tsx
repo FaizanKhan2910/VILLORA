@@ -402,7 +402,7 @@ export function VillagerDashboardPage({ lang, onLangChange, onNavigate, accessNo
                     >
                       Open Live Pool
                     </button>
-                    {o.status === 'held' && !['CONFIRMED', 'IN_DELIVERY', 'COMPLETED', 'SETTLED'].includes(o.pool_state) && (
+                    {o.status === 'held' && (!o.pool_state || !['CONFIRMED', 'IN_DELIVERY', 'COMPLETED', 'SETTLED'].includes(o.pool_state)) && (
                       <button
                         type="button"
                         className="hs-btn hs-btn-secondary hs-btn-sm"

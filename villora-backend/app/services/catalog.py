@@ -20,7 +20,6 @@ from .onboarding import compute_dashboard_state, find_user_family
 ACTIVE_POOL_STATES = [
     "open", "OPEN", "target_reached", "TARGET_REACHED", "extended", "EXTENDED",
     "awaiting_supplier", "AWAITING_SUPPLIER", "confirmed", "CONFIRMED",
-    "bidding", "BIDDING", "reveal", "REVEAL", "awarding", "AWARDING",
 ]
 OPEN_POOL_STATES = ["open", "OPEN", "target_reached", "TARGET_REACHED", "extended", "EXTENDED"]
 MAX_ORDER_QTY = 500.0
@@ -28,20 +27,6 @@ MAX_ORDER_QTY = 500.0
 
 def _id_str(val: Any) -> Any:
     return str(val) if isinstance(val, ObjectId) else val
-
-
-def _default_tiers(shop_price: float) -> list[dict[str, Any]]:
-    """Build deterministic collective discount tiers from shop_price."""
-    p0 = max(1.0, round(shop_price * 0.97, 2))
-    p1 = max(1.0, round(shop_price * 0.88, 2))
-    p2 = max(1.0, round(shop_price * 0.84, 2))
-    p3 = max(1.0, round(shop_price * 0.81, 2))
-    return [
-        {"from_qty": 0, "to_qty": 49, "price": p0},
-        {"from_qty": 50, "to_qty": 149, "price": p1},
-        {"from_qty": 150, "to_qty": 299, "price": p2},
-        {"from_qty": 300, "to_qty": None, "price": p3},
-    ]
 
 
 def resolve_user_cluster_context(d: Database, user: dict[str, Any]) -> dict[str, Any]:
@@ -242,11 +227,6 @@ def get_catalog_product_detail(
     }
 
 
-def _next_pool_int_id(d: Database) -> int:
-    last = d.pools.find_one({"_id": {"$type": "number"}}, sort=[("_id", -1)], projection={"_id": 1})
-    return int(last["_id"]) + 1 if last else 1
-
-
 def find_or_create_matching_pool(
     d: Database,
     *,
@@ -255,7 +235,7 @@ def find_or_create_matching_pool(
     brand: Optional[str] = None,
     requested_cluster_id: Any = None,
 ) -> dict[str, Any]:
-    """Find an existing active pool for (product_id, brand, cluster_id) or idempotently create one."""
+    """Find an existing supplier-created active pool for (product_id, brand, cluster_id)."""
     ctx = resolve_user_cluster_context(d, user)
     cluster_id = ctx["cluster_id"]
     village_name = ctx["village_name"]
@@ -296,7 +276,7 @@ def find_or_create_matching_pool(
             "participation_state": ctx["dashboard_state"],
         }
 
-    # 2. Look for existing in-progress pool (BIDDING / REVEAL / AWARDING) for (product_id, brand, cluster_id)
+    # 2. Look for existing in-progress pool for (product_id, brand, cluster_id)
     existing_active = d.pools.find_one({
         "product_id": pid,
         "brand": prod_brand,
@@ -312,53 +292,11 @@ def find_or_create_matching_pool(
             "participation_state": ctx["dashboard_state"],
         }
 
-    # 3. Create a new OPEN pool idempotently (protected by uniq_open_pool_product_brand_cluster)
-    now = datetime.now(timezone.utc)
-    new_pool_id = _next_pool_int_id(d)
-    pool_doc = {
-        "_id": new_pool_id,
-        "product_id": pid,
-        "brand": prod_brand,
-        "cluster_id": cluster_id,
-        "village_id": village_id,
-        "village": village_name,
-        "state": "open",
-        "opens_at": now,
-        "closes_at": now + timedelta(hours=48),
-        "shop_price": float(prod["shop_price"]),
-        "tiers": _default_tiers(float(prod["shop_price"])),
-        "minimum_demand": 20,
-        "maximum_demand": 1000,
-        "created_at": now,
-        "updated_at": now,
-    }
-    created = False
-    try:
-        d.pools.insert_one(pool_doc)
-        created = True
-        ledger.append(
-            d,
-            "pool_created",
-            {"pool": new_pool_id, "product_id": _id_str(pid), "brand": prod_brand, "cluster_id": _id_str(cluster_id)},
-        )
-        matched = pool_doc
-    except DuplicateKeyError:
-        matched = d.pools.find_one({
-            "product_id": pid,
-            "brand": prod_brand,
-            "cluster_id": cluster_id,
-            "state": {"$in": OPEN_POOL_STATES},
-        })
-        if not matched:
-            raise HTTPException(409, "Concurrent pool creation conflict; please retry")
-
-    return {
-        "pool_id": _id_str(matched["_id"]),
-        "created": created,
-        "state": str(matched.get("state", "OPEN")).upper(),
-        "can_participate": ctx["dashboard_state"] == "FAMILY_VERIFIED",
-        "participation_state": ctx["dashboard_state"],
-    }
+    # Suppliers are solely responsible for creating pools via supplier_pools.create_supplier_pool
+    raise HTTPException(
+        404,
+        "No active supplier-created pool is currently open for this product and brand in your cluster",
+    )
 
 
 def join_pool_for_verified_family(

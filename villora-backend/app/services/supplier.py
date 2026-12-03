@@ -35,6 +35,14 @@ from . import wallet as wallet_svc
 from .onboarding import _serialize
 
 VALID_UNITS = {u.value for u in MeasurementUnit}
+DELIVERY_OTP_EXPIRY_HOURS = 72
+DELIVERY_OTP_MAX_ATTEMPTS = 5
+DELIVERY_OTP_LOCKOUT_SECONDS = 900
+SETTLEMENT_COMPLAINT_WINDOW_HOURS = 48
+
+
+def _as_utc(dt: datetime) -> datetime:
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
 def _next_int_id(d: Database, collection_name: str) -> int:
@@ -763,6 +771,7 @@ def accept_supplier_assignment(d: Database, user: dict[str, Any], assignment_id_
                 delivery_location=pool.get("village") or assignment["village"],
                 expected_delivery_at=assignment.get("delivery_deadline"),
                 pickup_otp_hash=hash_pickup_otp(otp_plain),
+                otp_expires_at=now + timedelta(hours=DELIVERY_OTP_EXPIRY_HOURS),
             ).to_mongo()
             deliv["household_id"] = o.get("household_id")
             deliv["family_id"] = o.get("family_id")
@@ -846,26 +855,127 @@ def verify_delivery_otp(
     delivery_id_raw: str,
     otp: str,
 ) -> dict[str, Any]:
-    """Verify a household's pickup OTP, prevent reuse, capture wallet payment atomically, and release 70% upon full delivery."""
+    """Verify a household's pickup OTP with expiry, lockout, attempt tracking, audit logging, and replay protection."""
     sup = get_supplier_for_user(d, user, required=True)
     assert sup is not None
     did = auth.parse_entity_id(delivery_id_raw)
     deliv = d.deliveries.find_one({"_id": did, "supplier_id": sup["_id"]})
     if not deliv:
         raise HTTPException(404, "Delivery record not found")
-    if deliv.get("delivery_status") == "DELIVERED" or deliv.get("otp_verified_at") is not None:
-        raise HTTPException(409, "OTP already verified and goods already collected for this household")
-    if not deliv.get("pickup_otp_hash") or not verify_pickup_otp(otp, deliv["pickup_otp_hash"]):
-        raise HTTPException(400, "Invalid pickup OTP")
 
     now = datetime.now(timezone.utc)
     pid = deliv["pool_id"]
     oid = deliv["order_line_id"]
 
+    if deliv.get("delivery_status") == "DELIVERED" or deliv.get("otp_verified_at") is not None:
+        ledger.append(
+            d,
+            "otp_pickup_replay_blocked",
+            {
+                "pool": str(pid),
+                "delivery_id": str(did),
+                "order_id": str(oid),
+                "supplier_id": str(sup["_id"]),
+                "actor_user_id": str(user["_id"]),
+            },
+            related_pool_id=pid,
+            related_order_id=oid,
+        )
+        raise HTTPException(409, "OTP already verified and goods already collected for this household")
+
+    locked_until = deliv.get("otp_locked_until")
+    if isinstance(locked_until, datetime) and now < _as_utc(locked_until):
+        ledger.append(
+            d,
+            "otp_pickup_locked",
+            {
+                "pool": str(pid),
+                "delivery_id": str(did),
+                "order_id": str(oid),
+                "supplier_id": str(sup["_id"]),
+                "actor_user_id": str(user["_id"]),
+                "locked_until": _as_utc(locked_until).isoformat(),
+            },
+            related_pool_id=pid,
+            related_order_id=oid,
+        )
+        raise HTTPException(429, "Too many failed OTP attempts. Delivery verification is temporarily locked. Try again later.")
+
+    expires_at = deliv.get("otp_expires_at")
+    if expires_at is None and isinstance(deliv.get("created_at"), datetime):
+        expires_at = _as_utc(deliv["created_at"]) + timedelta(hours=DELIVERY_OTP_EXPIRY_HOURS)
+    if isinstance(expires_at, datetime) and now > _as_utc(expires_at):
+        ledger.append(
+            d,
+            "otp_pickup_expired",
+            {
+                "pool": str(pid),
+                "delivery_id": str(did),
+                "order_id": str(oid),
+                "supplier_id": str(sup["_id"]),
+                "actor_user_id": str(user["_id"]),
+                "expired_at": _as_utc(expires_at).isoformat(),
+            },
+            related_pool_id=pid,
+            related_order_id=oid,
+        )
+        raise HTTPException(410, "Pickup OTP has expired")
+
+    if not deliv.get("pickup_otp_hash") or not verify_pickup_otp(otp, deliv["pickup_otp_hash"]):
+        updated_attempt = d.deliveries.find_one_and_update(
+            {"_id": did},
+            {
+                "$inc": {"otp_attempts": 1},
+                "$set": {"otp_last_attempt_at": now, "updated_at": now},
+            },
+            return_document=ReturnDocument.AFTER,
+        )
+        attempts = int((updated_attempt or {}).get("otp_attempts", 1))
+        locked = attempts >= DELIVERY_OTP_MAX_ATTEMPTS
+        if locked:
+            lock_until = now + timedelta(seconds=DELIVERY_OTP_LOCKOUT_SECONDS)
+            d.deliveries.update_one(
+                {"_id": did},
+                {"$set": {"otp_locked_until": lock_until, "updated_at": now}},
+            )
+        ledger.append(
+            d,
+            "otp_pickup_failed",
+            {
+                "pool": str(pid),
+                "delivery_id": str(did),
+                "order_id": str(oid),
+                "supplier_id": str(sup["_id"]),
+                "actor_user_id": str(user["_id"]),
+                "attempt": attempts,
+                "max_attempts": DELIVERY_OTP_MAX_ATTEMPTS,
+                "locked": locked,
+            },
+            related_pool_id=pid,
+            related_order_id=oid,
+        )
+        if locked:
+            raise HTTPException(
+                429,
+                "Maximum OTP attempts exceeded. Delivery verification is temporarily locked for 15 minutes.",
+            )
+        remaining = max(0, DELIVERY_OTP_MAX_ATTEMPTS - attempts)
+        raise HTTPException(400, f"Invalid pickup OTP ({remaining} attempts remaining)")
+
     def _txn(session: Optional[ClientSession]) -> dict[str, Any]:
         updated = d.deliveries.find_one_and_update(
-            {"_id": did, "delivery_status": {"$ne": "DELIVERED"}},
-            {"$set": {"delivery_status": "DELIVERED", "delivered_at": now, "otp_verified_at": now, "otp_verified_by": user["_id"], "updated_at": now}},
+            {"_id": did, "delivery_status": {"$ne": "DELIVERED"}, "otp_verified_at": None},
+            {
+                "$set": {
+                    "delivery_status": "DELIVERED",
+                    "delivered_at": now,
+                    "otp_verified_at": now,
+                    "otp_verified_by": user["_id"],
+                    "otp_locked_until": None,
+                    "pickup_otp_demo": None,
+                    "updated_at": now,
+                }
+            },
             return_document=ReturnDocument.AFTER,
             session=session,
         )
@@ -1001,7 +1111,7 @@ def verify_delivery_otp(
 
 
 def release_final_settlement(d: Database, user: dict[str, Any], assignment_id_raw: str) -> dict[str, Any]:
-    """Release remaining 30% after complaint-free window and mark pool & payments SETTLED/RELEASED."""
+    """Release remaining 30% after 48-hour complaint-free window and mark pool & payments SETTLED/RELEASED."""
     sup = get_supplier_for_user(d, user, required=True)
     assert sup is not None
     aid = auth.parse_entity_id(assignment_id_raw)
@@ -1014,17 +1124,54 @@ def release_final_settlement(d: Database, user: dict[str, Any], assignment_id_ra
         raise HTTPException(409, "All household deliveries must be OTP-verified before final settlement release")
 
     pid = assignment["pool_id"]
-    open_complaint = d.deliveries.find_one({"pool_id": pid, "complaint_status": "OPEN"})
-    if open_complaint:
+    open_delivery_complaint = d.deliveries.find_one(
+        {"pool_id": pid, "complaint_status": {"$in": ["OPEN", "ESCALATED", "PENDING"]}}
+    )
+    if open_delivery_complaint:
         raise HTTPException(409, "Cannot release final 30% while a delivery complaint is open")
 
+    open_complaint_doc = d.complaints.find_one(
+        {"pool_id": pid, "status": {"$in": ["OPEN", "IN_REVIEW", "ESCALATED", "PENDING"]}}
+    )
+    if open_complaint_doc:
+        raise HTTPException(409, "Cannot release final 30% while a complaint record is open")
+
+    delivs = list(d.deliveries.find({"pool_id": pid, "supplier_id": sup["_id"]}))
+    if not delivs or any(x.get("delivery_status") != "DELIVERED" for x in delivs):
+        raise HTTPException(409, "All household deliveries must be completed before final settlement release")
+
+    delivered_times = [_as_utc(x["delivered_at"]) for x in delivs if isinstance(x.get("delivered_at"), datetime)]
+    completed_at = max(delivered_times) if delivered_times else (
+        _as_utc(assignment["updated_at"]) if isinstance(assignment.get("updated_at"), datetime) else None
+    )
     now = datetime.now(timezone.utc)
+    if completed_at is not None:
+        window_ends_at = completed_at + timedelta(hours=SETTLEMENT_COMPLAINT_WINDOW_HOURS)
+        if now < window_ends_at:
+            remaining_hours = round((window_ends_at - now).total_seconds() / 3600, 1)
+            raise HTTPException(
+                409,
+                f"Cannot release final 30% during the 48-hour complaint window ({remaining_hours}h remaining; eligible after {window_ends_at.isoformat()})",
+            )
+
     final_30 = float(assignment.get("pending_amount", 0.0))
     total_val = float(assignment["total_amount"])
-    d.supplier_assignments.update_one(
-        {"_id": aid},
-        {"$set": {"settlement_status": "RELEASED_100", "released_amount": total_val, "pending_amount": 0.0, "updated_at": now}},
+    updated_assignment = d.supplier_assignments.find_one_and_update(
+        {"_id": aid, "settlement_status": "PARTIAL_70"},
+        {
+            "$set": {
+                "settlement_status": "RELEASED_100",
+                "released_amount": total_val,
+                "pending_amount": 0.0,
+                "final_released_at": now,
+                "updated_at": now,
+            }
+        },
+        return_document=ReturnDocument.AFTER,
     )
+    if not updated_assignment:
+        return {"ok": True, "already_released": True, "settlement_status": "RELEASED_100"}
+
     d.payments.update_many(
         {"pool_id": pid, "status": "charged"},
         {"$set": {"status": "released", "updated_at": now}},
@@ -1033,7 +1180,7 @@ def release_final_settlement(d: Database, user: dict[str, Any], assignment_id_ra
     ledger.append(
         d,
         "payment_released_30",
-        {"pool": pid, "assignment_id": str(aid), "supplier_id": sup["_id"], "released_amount": final_30, "total_released": total_val},
+        {"pool": str(pid), "assignment_id": str(aid), "supplier_id": str(sup["_id"]), "released_amount": final_30, "total_released": total_val},
         related_pool_id=pid,
     )
     return {"ok": True, "settlement_status": "RELEASED_100", "released_30_amount": final_30, "total_released": total_val}

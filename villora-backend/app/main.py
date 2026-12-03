@@ -1,25 +1,27 @@
 import asyncio
 import os, time
 from contextlib import asynccontextmanager
-from typing import Optional
+from typing import Any, Optional
 from bson import ObjectId
-from fastapi import APIRouter, Depends, FastAPI, HTTPException
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
-from . import db, ledger, ws
+from . import auth, db, ledger, ws
 from .auction import next_tier, unit_price
 from .routes_catalog import router as catalog_router
 from .routes_onboarding import router as onboarding_router
 from .routes_shg import router as shg_router
 from .routes_supplier import router as supplier_router
 from .routes_wallet import router as wallet_router
+from .services import catalog
 from .services import scheduler as scheduler_svc
 from .services import supplier as supplier_svc
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    auth.validate_auth_secret()
     db.init()
     ws.manager.set_loop(asyncio.get_running_loop())
     # Run an immediate deadline catch-up on startup in case deadlines expired while offline
@@ -69,9 +71,10 @@ class PresenceIn(BaseModel):
 
 
 class OrderIn(BaseModel):
-    household_id: int
+    household_id: Optional[int] = None
     qty: float
     limit_price: Optional[float] = None
+    idempotency_key: Optional[str] = None
 
 
 class FailPoolIn(BaseModel):
@@ -127,7 +130,7 @@ def pool_view(d, p):
     last_tier_qty = max((t.get("from_qty", 0) for t in tiers), default=300)
     target_qty = max(last_tier_qty, 50)
     state_upper = str(p.get("state", "open")).upper()
-    unit = prod.get("unit") or "unit"
+    unit = p.get("quantity_unit") or prod.get("unit") or "unit"
     award_info = p.get("award") if state_upper in ("AWARDED", "IN_DELIVERY", "SETTLED") else None
     return {
         "id": str(p["_id"]) if isinstance(p["_id"], ObjectId) else p["_id"],
@@ -136,6 +139,8 @@ def pool_view(d, p):
         "product_id": str(p["product_id"]) if isinstance(p["product_id"], ObjectId) else p["product_id"],
         "product": prod.get("name_en") or prod.get("name"),
         "product_kn": prod.get("name_kn"),
+        "description": prod.get("description") or prod.get("description_en"),
+        "description_kn": prod.get("description_kn"),
         "brand": p.get("brand") or prod.get("brand") or "Standard",
         "category": prod.get("category", "groceries"),
         "images": prod.get("images", []),
@@ -172,29 +177,6 @@ def get_pool(d, pid):
     if not p:
         raise HTTPException(404, "pool not found")
     return p
-
-
-def place_order(d, pid, household_id, qty, limit_price=None):
-    p = get_pool(d, pid)
-    if p["state"] != "open":
-        raise HTTPException(409, "pool is not open")
-    if qty <= 0:
-        raise HTTPException(422, "qty must be positive")
-    h = d.households.find_one({"_id": household_id}, {"status": 1})
-    if not h:
-        raise HTTPException(404, "household not found")
-    if h.get("status") != "active":
-        raise HTTPException(409, "household is not active")
-    limit = limit_price or p["shop_price"]
-    hold = round(qty * limit, 2)                 # hold the most they could pay; refund the difference after award
-    doc = {"pool_id": pid, "household_id": household_id, "order_scope": "household", "qty": qty, "limit_price": limit,
-           "hold": hold, "charged": 0, "refunded": 0, "status": "held", "created_at": time.time()}
-    try:
-        oid = d.orders.insert_one(doc).inserted_id   # one self-contained document; atomic on its own
-    except DuplicateKeyError:                        # Rule 1: unique (pool_id, household_id) index
-        raise HTTPException(409, "household already has an order in this pool")
-    ledger.append(d, "order_held", {"pool": pid, "household": household_id, "qty": qty, "hold": hold})
-    return p, str(oid)
 
 
 # ---------- routes ----------
@@ -244,9 +226,33 @@ def pool_presence_leave(pid: int, viewer_id: str):
 
 
 @api.post("/pools/{pid}/orders")
-def order(pid: int, o: OrderIn, d=Depends(db.get_db)):
-    p, oid = place_order(d, pid, o.household_id, o.qty, o.limit_price)
-    return pool_view(d, p) | {"order_id": oid}
+def order(
+    pid: int,
+    o: OrderIn,
+    idempotency_key_header: Optional[str] = Header(default=None, alias="Idempotency-Key"),
+    user: dict[str, Any] = Depends(auth.get_current_user),
+    d=Depends(db.get_db),
+):
+    ctx = catalog.resolve_user_cluster_context(d, user)
+    fam = ctx.get("family")
+    if o.household_id is not None and fam and fam.get("household_id") != o.household_id:
+        raise HTTPException(403, "You can only place orders for your own verified household")
+    hdr_idem = idempotency_key_header if isinstance(idempotency_key_header, str) else None
+    idem = o.idempotency_key or hdr_idem
+    res = catalog.join_pool_for_verified_family(
+        d,
+        user=user,
+        pool_id=str(pid),
+        qty=o.qty,
+        limit_price=o.limit_price,
+        idempotency_key=idem,
+    )
+    return pool_view(d, get_pool(d, pid)) | {
+        "order_id": res["order_id"],
+        "payment_id": res.get("payment_id"),
+        "hold_amount": res.get("hold_amount"),
+        "idempotent_replay": res.get("idempotent_replay", False),
+    }
 
 
 @api.post("/pools/{pid}/close")

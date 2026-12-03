@@ -232,24 +232,18 @@ class TestDeliveryAuctionAndLedger(unittest.TestCase):
         d = DeliveryDoc(pool_id=1, supplier_id=2, order_line_id=ObjectId(), pickup_otp_hash=hashed)
         self.assertEqual(d.pickup_otp_hash, hashed)
 
-    def test_commit_reveal_and_award_rules(self):
-        bid_payload = {"tiers": [{"from_qty": 0, "to_qty": 299, "price": 123}, {"from_qty": 300, "to_qty": None, "price": 120}], "delivery_fee": 200}
-        h = auction.commit_hash(bid_payload, "secret-nonce")
-        bid = BidDoc(pool_id=1, supplier_id=2, commit_hash=h, committed_at=100, reveal=bid_payload, valid=True)
-        self.assertEqual(bid.status, "REVEALED")
-        self.assertEqual(bid.delivery_fee, 200.0)
-
-        orders = [{"id": i, "qty": 2, "limit": 150} for i in range(1, 129)]
-        bids = [
-            {"supplier_id": 1, "supplier": "Ravi Co", "rating": 4.2, "revealed_ok": True, "committed_at": 1, "delivery_fee": 300, "tiers": [{"from_qty": 0, "to_qty": None, "price": 125}]},
-            {"supplier_id": 2, "supplier": "Tumkur Mill", "rating": 4.0, "revealed_ok": True, "committed_at": 2, "delivery_fee": 200, "tiers": [{"from_qty": 0, "to_qty": None, "price": 123}]},
-            {"supplier_id": 3, "supplier": "OnlineCo", "rating": 3.8, "revealed_ok": True, "committed_at": 3, "delivery_fee": 0, "tiers": [{"from_qty": 0, "to_qty": None, "price": 126}]},
-            # Below 3.5 rating floor -> ignored even though cheaper
-            {"supplier_id": 5, "supplier": "NewCo", "rating": 3.0, "revealed_ok": True, "committed_at": 4, "delivery_fee": 0, "tiers": [{"from_qty": 0, "to_qty": None, "price": 100}]},
+    def test_quantity_pricing_tier_utilities(self):
+        tiers = [
+            {"from_qty": 0, "to_qty": 49, "price": 146},
+            {"from_qty": 50, "to_qty": 299, "price": 125},
+            {"from_qty": 300, "to_qty": None, "price": 120},
         ]
-        res = auction.award(orders, bids, shop_price=150)
-        self.assertIsNotNone(res)
-        self.assertEqual(res["supplier"], "Tumkur Mill")
+        self.assertEqual(auction.unit_price(tiers, 20), 146)
+        self.assertEqual(auction.unit_price(tiers, 150), 125)
+        self.assertEqual(auction.unit_price(tiers, 350), 120)
+        self.assertEqual(auction.next_tier(tiers, 20), (50, 125))
+        self.assertEqual(auction.next_tier(tiers, 350), (None, None))
+        self.assertEqual(auction.canon({"b": 2, "a": 1}), '{"a":1,"b":2}')
 
     def test_ledger_hash_chain_and_tamper_detection(self):
         class _FakeCursor(list):
