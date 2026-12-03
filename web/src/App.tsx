@@ -10,6 +10,9 @@ import { navigate, useRoute } from './lib/router';
 import type { AppLanguage } from './data/i18n';
 import { CatalogPage } from './pages/CatalogPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
+import { FarmerDashboardPage } from './pages/FarmerDashboardPage';
+import { FarmerMarketplacePage } from './pages/FarmerMarketplacePage';
+import { FarmerProduceDetailPage } from './pages/FarmerProduceDetailPage';
 import { LandingPage } from './pages/LandingPage';
 import { BabajiAssistant } from './components/babaji/BabajiAssistant';
 import { PoolPage } from './pages/PoolPage';
@@ -87,8 +90,11 @@ export function App() {
     legacyPool ||
     route.name === 'catalog' ||
     route.name === 'product' ||
+    route.name === 'farmerMarket' ||
+    route.name === 'farmerProduce' ||
     route.name === 'dashboard' ||
     route.name === 'supplier' ||
+    route.name === 'farmer' ||
     route.name === 'verifier' ||
     route.name === 'admin';
 
@@ -151,6 +157,8 @@ export function App() {
         const homeDash = getDashboardPathForUser(user);
         if (route.name === 'supplier' && roleCat !== 'supplier') {
           navigate(homeDash, true);
+        } else if (route.name === 'farmer' && roleCat !== 'farmer') {
+          navigate(homeDash, true);
         } else if (route.name === 'verifier' && roleCat !== 'leader' && roleCat !== 'admin') {
           navigate(homeDash, true);
         } else if (route.name === 'admin' && roleCat !== 'admin') {
@@ -193,7 +201,15 @@ export function App() {
   } else if (route.name === 'dashboard') {
     const currentUser = getAuthUser();
     const roleCat = getUserRoleCategory(currentUser);
-    if (roleCat === 'supplier') {
+    if (roleCat === 'farmer') {
+      pageContent = (
+        <FarmerDashboardPage
+          lang={appLang}
+          onLangChange={handleAppLangChange}
+          onNavigate={goTo}
+        />
+      );
+    } else if (roleCat === 'supplier') {
       pageContent = (
         <SupplierDashboardPage
           lang={appLang}
@@ -214,10 +230,52 @@ export function App() {
         />
       );
     }
+  } else if (route.name === 'farmer') {
+    const currentUser = getAuthUser();
+    const roleCat = getUserRoleCategory(currentUser);
+    if (currentUser && roleCat !== 'farmer') {
+      if (roleCat === 'supplier') {
+        pageContent = (
+          <SupplierDashboardPage
+            lang={appLang}
+            onLangChange={handleAppLangChange}
+            onNavigate={goTo}
+          />
+        );
+      } else if (roleCat === 'leader') {
+        pageContent = <VerifierDashboardPage lang={appLang} onNavigate={goTo} />;
+      } else if (roleCat === 'admin') {
+        pageContent = <AdminDashboardPage onNavigate={goTo} />;
+      } else {
+        pageContent = (
+          <VillagerDashboardPage
+            lang={appLang}
+            onLangChange={handleAppLangChange}
+            onNavigate={goTo}
+          />
+        );
+      }
+    } else {
+      pageContent = (
+        <FarmerDashboardPage
+          lang={appLang}
+          onLangChange={handleAppLangChange}
+          onNavigate={goTo}
+        />
+      );
+    }
   } else if (route.name === 'supplier') {
     const currentUser = getAuthUser();
     const roleCat = getUserRoleCategory(currentUser);
-    if (currentUser && roleCat === 'leader') {
+    if (currentUser && roleCat === 'farmer') {
+      pageContent = (
+        <FarmerDashboardPage
+          lang={appLang}
+          onLangChange={handleAppLangChange}
+          onNavigate={goTo}
+        />
+      );
+    } else if (currentUser && roleCat === 'leader') {
       pageContent = <VerifierDashboardPage lang={appLang} onNavigate={goTo} />;
     } else if (currentUser && roleCat === 'member') {
       pageContent = (
@@ -240,7 +298,15 @@ export function App() {
     const currentUser = getAuthUser();
     const roleCat = getUserRoleCategory(currentUser);
     if (currentUser && roleCat !== 'admin') {
-      if (roleCat === 'supplier') {
+      if (roleCat === 'farmer') {
+        pageContent = (
+          <FarmerDashboardPage
+            lang={appLang}
+            onLangChange={handleAppLangChange}
+            onNavigate={goTo}
+          />
+        );
+      } else if (roleCat === 'supplier') {
         pageContent = (
           <SupplierDashboardPage
             lang={appLang}
@@ -265,6 +331,23 @@ export function App() {
   } else if (route.name === 'catalog') {
     pageContent = (
       <CatalogPage
+        lang={appLang}
+        onLangChange={handleAppLangChange}
+        onNavigate={goTo}
+      />
+    );
+  } else if (route.name === 'farmerMarket') {
+    pageContent = (
+      <FarmerMarketplacePage
+        lang={appLang}
+        onLangChange={handleAppLangChange}
+        onNavigate={goTo}
+      />
+    );
+  } else if (route.name === 'farmerProduce') {
+    pageContent = (
+      <FarmerProduceDetailPage
+        produceId={route.produceId}
         lang={appLang}
         onLangChange={handleAppLangChange}
         onNavigate={goTo}

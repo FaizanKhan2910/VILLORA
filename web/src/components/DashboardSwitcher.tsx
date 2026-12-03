@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, LogIn, LogOut, ShieldCheck, ShoppingBag, Store } from 'lucide-react';
+import { ChevronDown, LogIn, LogOut, ShieldCheck, ShoppingBag, Sprout, Store } from 'lucide-react';
 import { TRANSLATIONS } from '../data/translations';
 import { getAuthUser, hasAuthToken, logoutSession, type UserSummary } from '../lib/onboardingApi';
 import { navigate } from '../lib/router';
@@ -7,7 +7,7 @@ import '../styles/dashboard.css';
 import type { Language } from '../types/scene';
 import { Chip } from '../ui';
 
-type DashboardTargetRole = 'member' | 'supplier' | 'leader' | 'admin';
+type DashboardTargetRole = 'member' | 'supplier' | 'farmer' | 'leader' | 'admin';
 
 interface DashboardOption {
   role: DashboardTargetRole;
@@ -28,13 +28,17 @@ export function getUserRoleCategory(user: UserSummary | null): DashboardTargetRo
   const upper = (user?.role ?? 'VILLAGER').toUpperCase();
   if (upper === 'ADMIN') return 'admin';
   if (upper === 'CAPTAIN' || upper === 'SHG' || upper === 'GRAM_SEVAK') return 'leader';
-  if (upper === 'SUPPLIER' || Boolean(user?.supplier_id)) return 'supplier';
+  if (upper === 'SUPPLIER' || Boolean(user?.supplier_id)) {
+    if (user?.is_farmer === true) return 'farmer';
+    return 'supplier';
+  }
   return 'member';
 }
 
 export function getDashboardPathForUser(user: UserSummary | null): string {
   const cat = getUserRoleCategory(user);
   if (cat === 'admin') return '/admin';
+  if (cat === 'farmer') return '/farmer';
   if (cat === 'supplier') return '/supplier';
   if (cat === 'leader') return '/verifier';
   return '/dashboard';
@@ -118,6 +122,15 @@ export function DashboardSwitcher({ lang, onNavigate }: DashboardSwitcherProps) 
       chip: t.dashSupplierChip,
       color: '#f59e0b',
       icon: Store,
+    },
+    farmer: {
+      role: 'farmer',
+      path: '/farmer',
+      title: 'Farmer Dashboard',
+      desc: 'Produce listings & direct orders',
+      chip: 'FARMER',
+      color: '#16a34a',
+      icon: Sprout,
     },
     leader: {
       role: 'leader',

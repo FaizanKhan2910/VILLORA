@@ -47,6 +47,7 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
   const [error, setError] = useState<string | null>(null);
 
   // Supplier Business Registration fields
+  const [supAccountCategory, setSupAccountCategory] = useState<'STANDARD' | 'FARMER'>('STANDARD');
   const [supBusinessName, setSupBusinessName] = useState('');
   const [supOwnerName, setSupOwnerName] = useState('');
   const [supAddress, setSupAddress] = useState('');
@@ -110,7 +111,7 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
         }
         if (roleUpper === 'SUPPLIER') {
           if (res.user.supplier_id || res.supplier) {
-            onNavigate(consumePostAuthRedirect('/supplier'));
+            onNavigate(consumePostAuthRedirect(res.user.is_farmer ? '/farmer' : '/supplier'));
           } else {
             setAccountType('SUPPLIER');
             setStep('SUPPLIER_BUSINESS');
@@ -171,7 +172,7 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
       }
       if (roleUpper === 'SUPPLIER' || res.user.supplier_id || (mode === 'register' && accountType === 'SUPPLIER')) {
         if (res.user.supplier_id || res.supplier) {
-          onNavigate(consumePostAuthRedirect('/supplier'));
+          onNavigate(consumePostAuthRedirect(res.user.is_farmer ? '/farmer' : '/supplier'));
           return;
         }
         setStep('SUPPLIER_BUSINESS');
@@ -326,20 +327,22 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
     setError(null);
     setBusy(true);
     try {
-      await registerSupplierProfile({
+      const res = await registerSupplierProfile({
         business_name: supBusinessName,
         owner_name: supOwnerName,
         mobile_number: phone || undefined,
         address: supAddress,
         village_or_town: supVillage,
         district: supDistrict,
-        business_category: supCategory,
+        business_category: supAccountCategory === 'FARMER' ? 'Agriculture & Farm Produce' : supCategory,
         products_supplied: supProducts.split(',').map((s) => s.trim()).filter(Boolean),
         available_delivery_locations: supLocations.split(',').map((s) => s.trim()).filter(Boolean),
         serviceable_clusters: [1, 2],
         contact_info: supContact || phone || undefined,
+        is_categorised: supAccountCategory === 'FARMER',
+        supplier_category: supAccountCategory === 'FARMER' ? 'FARMER' : undefined,
       });
-      onNavigate('/supplier');
+      onNavigate(res.user?.is_farmer ? '/farmer' : '/supplier');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to register supplier business');
     } finally {
@@ -530,7 +533,28 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
               Your supplier account also works as a regular Halli Santhe user — no separate account needed.
             </p>
             <div className="hs-field">
-              <label className="hs-label" htmlFor="sup-biz">Business / Supplier Name *</label>
+              <span className="hs-label">Supplier Category *</span>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <button
+                  type="button"
+                  className={`hs-lang-btn ${supAccountCategory === 'STANDARD' ? 'selected' : ''}`}
+                  onClick={() => setSupAccountCategory('STANDARD')}
+                >
+                  <span>Standard Supplier</span>
+                  <small>Wholesale / retail catalogue &amp; pools</small>
+                </button>
+                <button
+                  type="button"
+                  className={`hs-lang-btn ${supAccountCategory === 'FARMER' ? 'selected' : ''}`}
+                  onClick={() => setSupAccountCategory('FARMER')}
+                >
+                  <span>Farmer (Direct Produce)</span>
+                  <small>Post &amp; sell farm harvest directly</small>
+                </button>
+              </div>
+            </div>
+            <div className="hs-field">
+              <label className="hs-label" htmlFor="sup-biz">{supAccountCategory === 'FARMER' ? 'Farm / Farmer Name *' : 'Business / Supplier Name *'}</label>
               <input id="sup-biz" className="hs-input" value={supBusinessName} onChange={(e) => setSupBusinessName(e.target.value)} placeholder="e.g. Kolar Dairy Cooperative" />
             </div>
             <div className="hs-field">

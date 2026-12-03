@@ -70,11 +70,16 @@ export interface AdminSupplierItem {
   name: string;
   business_name?: string;
   phone?: string;
+  village_or_town?: string;
   verification_status: string;
   is_active?: boolean;
+  is_categorised?: boolean;
+  supplier_category?: string | null;
+  is_farmer?: boolean;
   products_count: number;
   pools_count: number;
   assignments_count: number;
+  farmer_orders_count?: number;
   rating?: number;
   created_at?: string;
 }
@@ -257,11 +262,15 @@ export const fetchAdminSuppliers = (status = 'ALL', search = '') => {
 export const fetchAdminSupplierDetail = (id: string | number) =>
   api<{
     supplier: Record<string, unknown>;
+    is_farmer?: boolean;
     products: Array<Record<string, unknown>>;
     pools: Array<Record<string, unknown>>;
     assignments: Array<Record<string, unknown>>;
+    farmer_orders?: Array<Record<string, unknown>>;
     complaints: Array<Record<string, unknown>>;
   }>(`/api/admin/suppliers/${id}`);
+export const updateAdminSupplierStatus = (id: string | number, active: boolean, reason: string) =>
+  api<{ ok: boolean }>(`/api/admin/suppliers/${id}/status`, { method: 'POST', body: { active, reason } });
 export const addAdminSupplierNote = (id: string | number, note: string) =>
   api<{ ok: boolean }>(`/api/admin/suppliers/${id}/notes`, { method: 'POST', body: { note } });
 

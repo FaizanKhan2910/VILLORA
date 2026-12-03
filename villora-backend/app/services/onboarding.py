@@ -87,6 +87,9 @@ def get_registration_status(d: Database, user: dict[str, Any]) -> dict[str, Any]
 
     pending_join = d.family_join_requests.find_one({"user_id": uid, "status": "PENDING"})
     sup = d.suppliers.find_one({"_id": user["supplier_id"]}) if user.get("supplier_id") is not None else d.suppliers.find_one({"user_id": uid})
+    from .supplier import is_farmer_supplier
+    user_out = sanitize_user(user)
+    user_out["is_farmer"] = is_farmer_supplier(sup)
     state = compute_dashboard_state(user, family)
 
     # Determine next step for resume-on-login
@@ -104,7 +107,7 @@ def get_registration_status(d: Database, user: dict[str, Any]) -> dict[str, Any]
     return {
         "dashboard_state": state,
         "next_step": next_step,
-        "user": sanitize_user(user),
+        "user": user_out,
         "supplier": _serialize(sup) if sup else None,
         "village": _serialize(village),
         "household": _serialize_public_household(household) if household else None,

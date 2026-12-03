@@ -10,6 +10,9 @@ export type RouteMatch =
   | { name: 'register'; mode: 'register' | 'login' }
   | { name: 'dashboard' }
   | { name: 'supplier' }
+  | { name: 'farmer' }
+  | { name: 'farmerMarket' }
+  | { name: 'farmerProduce'; produceId: string }
   | { name: 'verifier' }
   | { name: 'admin' };
 
@@ -26,6 +29,16 @@ export function parseRoute(pathname: string): RouteMatch {
   }
   if (clean === '/supplier') {
     return { name: 'supplier' };
+  }
+  if (clean === '/farmer') {
+    return { name: 'farmer' };
+  }
+  if (clean === '/farmers-market') {
+    return { name: 'farmerMarket' };
+  }
+  const farmerProdMatch = /^\/farmers-market\/([^/]+)$/i.exec(clean);
+  if (farmerProdMatch) {
+    return { name: 'farmerProduce', produceId: decodeURIComponent(farmerProdMatch[1]) };
   }
   if (clean === '/verifier' || clean === '/leader') {
     return { name: 'verifier' };

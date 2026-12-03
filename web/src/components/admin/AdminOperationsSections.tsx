@@ -425,6 +425,13 @@ export function AdminSuppliersSection({
 }) {
   const [detail, setDetail] = useState<Awaited<ReturnType<typeof fetchAdminSupplierDetail>> | null>(null);
   const [note, setNote] = useState('');
+  const [catFilter, setCatFilter] = useState<'ALL' | 'FARMER' | 'STANDARD'>('ALL');
+
+  const filteredSuppliers = suppliers.filter((s) => {
+    if (catFilter === 'FARMER') return Boolean(s.is_farmer);
+    if (catFilter === 'STANDARD') return !s.is_farmer;
+    return true;
+  });
 
   const verifySupplier = async (id: string | number, status: 'VERIFIED' | 'REJECTED' | 'SUSPENDED') => {
     try {
@@ -440,27 +447,41 @@ export function AdminSuppliersSection({
 
   return (
     <div className="admin-card">
+      <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+        <button type="button" className={`hs-btn hs-btn-sm ${catFilter === 'ALL' ? 'hs-btn-primary' : 'hs-btn-secondary'}`} onClick={() => setCatFilter('ALL')}>All ({suppliers.length})</button>
+        <button type="button" className={`hs-btn hs-btn-sm ${catFilter === 'FARMER' ? 'hs-btn-primary' : 'hs-btn-secondary'}`} onClick={() => setCatFilter('FARMER')}>Farmers ({suppliers.filter((s) => s.is_farmer).length})</button>
+        <button type="button" className={`hs-btn hs-btn-sm ${catFilter === 'STANDARD' ? 'hs-btn-primary' : 'hs-btn-secondary'}`} onClick={() => setCatFilter('STANDARD')}>Standard Suppliers ({suppliers.filter((s) => !s.is_farmer).length})</button>
+      </div>
       <div className="admin-table-wrap">
         <table className="admin-table">
           <thead>
             <tr>
               <th>Supplier</th>
-              <th>Contact</th>
+              <th>Category</th>
+              <th>Location</th>
               <th>Products</th>
-              <th>Pools</th>
-              <th>Assignments</th>
+              <th>Orders / Pools</th>
               <th>Status</th>
               <th>Actions</th>
             </tr>
           </thead>
           <tbody>
-            {suppliers.length === 0 ? <tr><td colSpan={7}>No suppliers registered.</td></tr> : suppliers.map((s) => (
+            {filteredSuppliers.length === 0 ? <tr><td colSpan={7}>No suppliers registered.</td></tr> : filteredSuppliers.map((s) => (
               <tr key={String(s.id)}>
-                <td><strong>{s.business_name || s.name}</strong></td>
-                <td>{s.phone || '—'}</td>
+                <td>
+                  <strong>{s.business_name || s.name}</strong>
+                  <div style={{ fontSize: '0.78rem', color: '#64748b' }}>{s.phone || '—'}</div>
+                </td>
+                <td>
+                  {s.is_farmer ? (
+                    <span className="hs-badge hs-badge-verified" style={{ background: '#dcfce7', color: '#15803d' }}>FARMER</span>
+                  ) : (
+                    <span style={{ fontSize: '0.8rem', color: '#64748b' }}>Standard</span>
+                  )}
+                </td>
+                <td>{s.village_or_town || '—'}</td>
                 <td>{s.products_count}</td>
-                <td>{s.pools_count}</td>
-                <td>{s.assignments_count}</td>
+                <td>{s.is_farmer ? `${s.farmer_orders_count ?? 0} direct orders` : `${s.pools_count} pools · ${s.assignments_count} orders`}</td>
                 <td><span className={statusBadgeClass(s.verification_status)}>{s.verification_status}</span></td>
                 <td>
                   <button type="button" className="hs-btn hs-btn-secondary hs-btn-sm" onClick={() => void fetchAdminSupplierDetail(s.id).then(setDetail).catch((e) => onFeedback(e.message, true))}>Profile</button>
@@ -473,11 +494,18 @@ export function AdminSuppliersSection({
       {detail && (
         <div className="admin-card" style={{ marginTop: 16, background: '#faf8f4' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <h4 style={{ margin: 0 }}>Supplier: {String(detail.supplier.business_name || detail.supplier.name)}</h4>
+            <h4 style={{ margin: 0 }}>
+              {detail.is_farmer ? 'Farmer' : 'Supplier'}: {String(detail.supplier.business_name || detail.supplier.name)}
+            </h4>
             <button type="button" className="hs-btn hs-btn-secondary hs-btn-sm" onClick={() => setDetail(null)}>Close</button>
           </div>
           <p style={{ fontSize: '0.85rem' }}>
-            Products: {detail.products.length} · Pools: {detail.pools.length} · Assignments: {detail.assignments.length} · Complaints: {detail.complaints.length}
+            Location: {String(detail.supplier.village_or_town || '—')} ·
+            Listings: {detail.products.length} ·
+            {detail.is_farmer
+              ? ` Direct Farmer Orders: ${(detail.farmer_orders || []).length}`
+              : ` Pools: ${detail.pools.length} · Assignments: ${detail.assignments.length}`}
+            {' '}· Complaints: {detail.complaints.length}
           </p>
           <input className="hs-input" placeholder="Administrative note or suspension reason..." value={note} onChange={(e) => setNote(e.target.value)} />
           <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>

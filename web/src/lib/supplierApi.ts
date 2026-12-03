@@ -22,6 +22,8 @@ export interface SupplierProfile {
   verification_status: 'PENDING' | 'VERIFIED' | 'REJECTED' | 'SUSPENDED';
   is_verified: boolean;
   is_active: boolean;
+  is_categorised?: boolean;
+  supplier_category?: string | null;
 }
 
 export interface SupplierPriceTier {
@@ -163,6 +165,8 @@ export async function registerSupplierProfile(payload: {
   available_delivery_locations: string[];
   serviceable_clusters: Array<string | number>;
   contact_info?: string;
+  is_categorised?: boolean;
+  supplier_category?: string | null;
 }) {
   const res = await api<{ ok: boolean; supplier: SupplierProfile; user: UserSummary }>('/api/supplier/register', {
     method: 'POST',

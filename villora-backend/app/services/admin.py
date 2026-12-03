@@ -284,44 +284,88 @@ def update_shg_status(d: Database, admin: dict[str, Any], shg_id_raw: str, *, ac
     return {"ok": True, "shg": _serialize(d.shg_groups.find_one({"_id": gid}))}
 
 
-def list_suppliers(d: Database, *, status: Optional[str] = None, search: Optional[str] = None) -> dict[str, Any]:
+def list_suppliers(d: Database, *, status: Optional[str] = None, search: Optional[str] = None, category: Optional[str] = None) -> dict[str, Any]:
+    from .supplier import is_farmer_supplier
     query: dict[str, Any] = {}
     if status and status.upper() != "ALL":
         query["verification_status"] = status.upper()
     if search and search.strip():
         rx = {"$regex": search.strip(), "$options": "i"}
-        query["$or"] = [{"name": rx}, {"business_name": rx}, {"phone": rx}]
+        query["$or"] = [{"name": rx}, {"business_name": rx}, {"phone": rx}, {"village_or_town": rx}]
     sups = list(d.suppliers.find(query).sort("_id", -1))
     items = []
     for s in sups:
+        farmer_flag = is_farmer_supplier(s)
+        if category and category.upper() == "FARMER" and not farmer_flag:
+            continue
+        if category and category.upper() == "STANDARD" and farmer_flag:
+            continue
         sid = s["_id"]
         prod_count = _count(d.supplier_products, {"supplier_id": sid})
         pool_count = _count(d.pools, {"supplier_id": sid})
         order_count = _count(d.supplier_assignments, {"supplier_id": sid})
+        farmer_orders_count = _count(d.farmer_orders, {"farmer_supplier_id": sid}) if farmer_flag else 0
         out = _serialize(s) or {}
+        out["is_farmer"] = farmer_flag
         out["products_count"] = prod_count
         out["pools_count"] = pool_count
         out["assignments_count"] = order_count
+        out["farmer_orders_count"] = farmer_orders_count
         items.append(out)
     return {"suppliers": items, "total": len(items)}
 
 
 def get_supplier_detail(d: Database, supplier_id_raw: str) -> dict[str, Any]:
+    from .supplier import is_farmer_supplier
     sid = auth.parse_entity_id(supplier_id_raw)
     sup = d.suppliers.find_one({"_id": sid})
     if not sup:
         raise HTTPException(404, "Supplier not found")
+    farmer_flag = is_farmer_supplier(sup)
     products = [_serialize(p) for p in d.supplier_products.find({"supplier_id": sid}).sort("_id", -1)]
     pools = [_serialize(p) for p in d.pools.find({"supplier_id": sid}).sort("created_at", -1).limit(50)]
     assignments = [_serialize(a) for a in d.supplier_assignments.find({"supplier_id": sid}).sort("created_at", -1).limit(50)]
+    farmer_orders = [_serialize(o) for o in d.farmer_orders.find({"farmer_supplier_id": sid}).sort("created_at", -1).limit(50)] if farmer_flag else []
     complaints = [_serialize(c) for c in d.deliveries.find({"supplier_id": sid, "complaint_status": {"$ne": "NONE"}}).limit(30)]
     return {
         "supplier": _serialize(sup),
+        "is_farmer": farmer_flag,
         "products": products,
         "pools": pools,
         "assignments": assignments,
+        "farmer_orders": farmer_orders,
         "complaints": complaints,
     }
+
+
+def update_supplier_status(d: Database, admin: dict[str, Any], supplier_id_raw: str, *, active: bool, reason: str) -> dict[str, Any]:
+    sid = auth.parse_entity_id(supplier_id_raw)
+    sup = d.suppliers.find_one({"_id": sid})
+    if not sup:
+        raise HTTPException(404, "Supplier not found")
+    now = datetime.now(timezone.utc)
+    next_ver = "VERIFIED" if active and sup.get("is_verified") else ("PENDING" if active else "SUSPENDED")
+    entry = {
+        "admin_id": str(admin["_id"]),
+        "admin_name": admin.get("name"),
+        "action": "REACTIVATED" if active else "SUSPENDED",
+        "reason": reason.strip(),
+        "timestamp": now.isoformat(),
+    }
+    d.suppliers.update_one(
+        {"_id": sid},
+        {
+            "$set": {
+                "is_active": active,
+                "verification_status": next_ver,
+                "rejection_reason": None if active else reason.strip(),
+                "updated_at": now,
+            },
+            "$push": {"admin_history": entry},
+        },
+    )
+    ledger.append(d, "admin_supplier_status_updated", {"supplier_id": str(sid), "active": active, "admin_id": str(admin["_id"]), "reason": reason.strip()})
+    return {"ok": True, "supplier": _serialize(d.suppliers.find_one({"_id": sid}))}
 
 
 def add_supplier_note(d: Database, admin: dict[str, Any], supplier_id_raw: str, *, note: str) -> dict[str, Any]:

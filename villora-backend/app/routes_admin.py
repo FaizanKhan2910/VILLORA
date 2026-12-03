@@ -80,10 +80,11 @@ def admin_shg_status(
 def admin_suppliers(
     status: Optional[str] = None,
     search: Optional[str] = None,
+    category: Optional[str] = None,
     admin: dict[str, Any] = Depends(auth.require_admin),
     d: Database = Depends(db.get_db),
 ):
-    return admin_svc.list_suppliers(d, status=status, search=search)
+    return admin_svc.list_suppliers(d, status=status, search=search, category=category)
 
 
 @router.get("/suppliers/{supplier_id}")
@@ -103,6 +104,16 @@ def admin_supplier_note(
     d: Database = Depends(db.get_db),
 ):
     return admin_svc.add_supplier_note(d, admin, supplier_id, note=body.note)
+
+
+@router.post("/suppliers/{supplier_id}/status")
+def admin_supplier_status(
+    supplier_id: str,
+    body: ShgStatusIn,
+    admin: dict[str, Any] = Depends(auth.require_admin),
+    d: Database = Depends(db.get_db),
+):
+    return admin_svc.update_supplier_status(d, admin, supplier_id, active=body.active, reason=body.reason)
 
 
 @router.get("/catalogue")

@@ -61,6 +61,11 @@ def _normalize_unit(raw: str) -> str:
         "kilogram": "kg",
         "kilograms": "kg",
         "kgs": "kg",
+        "quintals": "quintal",
+        "qtl": "quintal",
+        "tons": "ton",
+        "tonne": "ton",
+        "tonnes": "ton",
         "grams": "gram",
         "g": "gram",
         "gm": "gram",
@@ -72,6 +77,8 @@ def _normalize_unit(raw: str) -> str:
         "pkt": "packet",
         "boxes": "box",
         "dozens": "dozen",
+        "bunches": "bunch",
+        "crates": "crate",
         "bags": "bag",
         "packs": "pack",
     }
@@ -103,6 +110,24 @@ def resolve_tier_for_qty(tiers: list[dict[str, Any]], qty: float) -> tuple[Optio
     return matched, price
 
 
+SUPPORTED_SUPPLIER_CATEGORIES = {"FARMER"}
+
+
+def is_farmer_supplier(sup: Optional[dict[str, Any]]) -> bool:
+    """Return True iff supplier has explicit, valid FARMER categorisation."""
+    if not sup:
+        return False
+    is_cat = sup.get("is_categorised")
+    if is_cat is None:
+        is_cat = sup.get("isCategorised")
+    if is_cat is not True:
+        return False
+    cat = sup.get("supplier_category")
+    if cat is None:
+        cat = sup.get("category")
+    return isinstance(cat, str) and cat.strip().upper() == "FARMER"
+
+
 def get_supplier_for_user(d: Database, user: dict[str, Any], *, required: bool = True) -> Optional[dict[str, Any]]:
     sup = None
     if user.get("supplier_id") is not None:
@@ -129,6 +154,8 @@ def register_or_update_supplier(
     available_delivery_locations: list[str],
     serviceable_clusters: list[Any],
     contact_info: Optional[str] = None,
+    is_categorised: Optional[bool] = None,
+    supplier_category: Optional[str] = None,
 ) -> dict[str, Any]:
     """Create or update a supplier profile on an existing user account without duplicating users."""
     now = datetime.now(timezone.utc)
@@ -159,9 +186,21 @@ def register_or_update_supplier(
             "serviceable_clusters": cluster_ids,
             "updated_at": now,
         }
+        if is_categorised is not None:
+            updates["is_categorised"] = bool(is_categorised)
+        if supplier_category is not None:
+            norm_cat = supplier_category.strip().upper()
+            if norm_cat not in SUPPORTED_SUPPLIER_CATEGORIES:
+                raise HTTPException(422, f"Unsupported supplier category '{supplier_category}'. Supported: {', '.join(sorted(SUPPORTED_SUPPLIER_CATEGORIES))}")
+            updates["supplier_category"] = norm_cat
         d.suppliers.update_one({"_id": existing["_id"]}, {"$set": updates})
         sup_doc = d.suppliers.find_one({"_id": existing["_id"]})
     else:
+        norm_cat: Optional[str] = None
+        if supplier_category is not None and supplier_category.strip():
+            norm_cat = supplier_category.strip().upper()
+            if norm_cat not in SUPPORTED_SUPPLIER_CATEGORIES:
+                raise HTTPException(422, f"Unsupported supplier category '{supplier_category}'. Supported: {', '.join(sorted(SUPPORTED_SUPPLIER_CATEGORIES))}")
         sid = _next_int_id(d, "suppliers")
         model = SupplierDoc(
             _id=sid,
@@ -182,6 +221,8 @@ def register_or_update_supplier(
             verification_status=VerificationStatus.PENDING,
             is_verified=False,
             is_active=True,
+            is_categorised=bool(is_categorised) if is_categorised is not None else False,
+            supplier_category=norm_cat,
         )
         sup_doc = model.to_mongo()
         d.suppliers.insert_one(sup_doc)
@@ -293,6 +334,8 @@ def create_supplier_product(
 ) -> dict[str, Any]:
     sup = get_supplier_for_user(d, user, required=True)
     assert sup is not None
+    if is_farmer_supplier(sup):
+        raise HTTPException(403, "Categorised farmers can only post farm produce via the Farmer Portal.")
     unit = _normalize_unit(payload["unit"])
     tiers_in = payload.get("pricing_tiers") or []
     if not tiers_in:
@@ -412,6 +455,8 @@ def update_supplier_product(
 ) -> dict[str, Any]:
     sup = get_supplier_for_user(d, user, required=True)
     assert sup is not None
+    if is_farmer_supplier(sup):
+        raise HTTPException(403, "Categorised farmers can only manage farm produce via the Farmer Portal.")
     sp_id = auth.parse_entity_id(sp_id_raw)
     existing = d.supplier_products.find_one({"_id": sp_id, "supplier_id": sup["_id"]})
     if not existing:
@@ -448,6 +493,9 @@ def update_supplier_product(
 
 def delete_supplier_product(d: Database, user: dict[str, Any], sp_id_raw: str) -> dict[str, Any]:
     sup = get_supplier_for_user(d, user, required=True)
+    assert sup is not None
+    if is_farmer_supplier(sup):
+        raise HTTPException(403, "Categorised farmers can only manage farm produce via the Farmer Portal.")
     assert sup is not None
     sp_id = auth.parse_entity_id(sp_id_raw)
     existing = d.supplier_products.find_one({"_id": sp_id, "supplier_id": sup["_id"]})

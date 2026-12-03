@@ -26,7 +26,7 @@ from ..models import (
 )
 from . import wallet as wallet_svc
 from .onboarding import _serialize
-from .supplier import _ensure_master_product, _next_int_id, _normalize_unit, get_supplier_for_user, resolve_tier_for_qty
+from .supplier import _ensure_master_product, _next_int_id, _normalize_unit, get_supplier_for_user, is_farmer_supplier, resolve_tier_for_qty
 
 ACTIVE_SUPPLIER_POOL_STATES = ["open", "OPEN", "target_reached", "TARGET_REACHED", "extended", "EXTENDED", "awaiting_supplier", "AWAITING_SUPPLIER", "confirmed", "CONFIRMED", "in_delivery", "IN_DELIVERY"]
 JOINABLE_POOL_STATES = ["open", "OPEN", "target_reached", "TARGET_REACHED", "extended", "EXTENDED"]
@@ -116,6 +116,8 @@ def create_supplier_pool(
     """Create a supplier-controlled pool from an existing verified supplier product."""
     sup = get_supplier_for_user(d, user, required=True)
     assert sup is not None
+    if is_farmer_supplier(sup):
+        raise HTTPException(403, "Categorised farmers sell directly without supplier pools.")
     if sup.get("verification_status") != "VERIFIED" and sup.get("is_verified") is not True:
         raise HTTPException(403, "Only verified suppliers can create pools")
 
@@ -395,6 +397,8 @@ def build_supplier_pool_view(d: Database, p: dict[str, Any], *, include_orders: 
 def list_supplier_pools(d: Database, user: dict[str, Any], *, state_filter: Optional[str] = None) -> list[dict[str, Any]]:
     sup = get_supplier_for_user(d, user, required=True)
     assert sup is not None
+    if is_farmer_supplier(sup):
+        raise HTTPException(403, "Categorised farmers sell directly without supplier pools.")
     query: dict[str, Any] = {"supplier_id": sup["_id"]}
     if state_filter and state_filter.upper() != "ALL":
         sf = state_filter.upper()
@@ -458,6 +462,8 @@ def confirm_pool_fulfilment(
     """Decision A: READY TO FULFIL — lock pool, freeze order snapshots, create OTP deliveries, notify households."""
     sup = get_supplier_for_user(d, user, required=True)
     assert sup is not None
+    if is_farmer_supplier(sup):
+        raise HTTPException(403, "Categorised farmers sell directly without supplier pools.")
     pid = auth.parse_entity_id(pool_id_raw)
     pool = d.pools.find_one({"_id": pid, "supplier_id": sup["_id"]})
     if not pool:
@@ -615,6 +621,8 @@ def extend_pool_collection(
     """Decision B: EXTEND COLLECTION — extend deadline within configured limits, reopen collection."""
     sup = get_supplier_for_user(d, user, required=True)
     assert sup is not None
+    if is_farmer_supplier(sup):
+        raise HTTPException(403, "Categorised farmers sell directly without supplier pools.")
     pid = auth.parse_entity_id(pool_id_raw)
     pool = d.pools.find_one({"_id": pid, "supplier_id": sup["_id"]})
     if not pool:
@@ -701,6 +709,8 @@ def cancel_pool_by_supplier(
 
     sup = get_supplier_for_user(d, user, required=True)
     assert sup is not None
+    if is_farmer_supplier(sup):
+        raise HTTPException(403, "Categorised farmers sell directly without supplier pools.")
     pid = auth.parse_entity_id(pool_id_raw)
     pool = d.pools.find_one({"_id": pid, "supplier_id": sup["_id"]})
     if not pool:
@@ -834,6 +844,8 @@ def update_pool_delivery_stage(
     """
     sup = get_supplier_for_user(d, user, required=True)
     assert sup is not None
+    if is_farmer_supplier(sup):
+        raise HTTPException(403, "Categorised farmers sell directly without supplier pools.")
     pid = auth.parse_entity_id(pool_id_raw)
     pool = d.pools.find_one({"_id": pid, "supplier_id": sup["_id"]})
     if not pool:
