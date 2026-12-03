@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <rect width="120" height="120" rx="20" fill="#FFF7E2"/>
+  <circle cx="60" cy="64" r="42" fill="#FDE9B4" opacity="0.7"/>
+  <!-- Glass bottle / tin of sunflower oil -->
+  <path d="M49 24H71V32L79 44V92C79 95.3 76.3 98 73 98H47C43.7 98 41 95.3 41 92V44L49 32V24Z" fill="#FFFDF7" stroke="#8C4A19" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M44 52H76V91C76 93.2 74.2 95 72 95H48C45.8 95 44 93.2 44 91V52Z" fill="#F0AD22"/>
+  <path d="M44 52C50 49 60 55 76 51V58C64 61 52 56 44 59V52Z" fill="#FFD666" opacity="0.85"/>
+  <!-- Bottle cap -->
+  <rect x="47" y="18" width="26" height="8" rx="3" fill="#B84A27" stroke="#7E2E14" stroke-width="2"/>
+  <!-- Sunflower emblem -->
+  <circle cx="60" cy="73" r="10" fill="#FFF4D0" stroke="#A86510" stroke-width="1.5"/>
+  <circle cx="60" cy="73" r="4.5" fill="#7E3F12"/>
+  <path d="M60 60V64M60 82V86M47 73H51M69 73H73M51 64L54 67M66 79L69 82M69 64L66 67M54 79L51 82" stroke="#D97719" stroke-width="2" stroke-linecap="round"/>
+  <!-- Highlight -->
+  <path d="M48 56V88" stroke="#FFF9E6" stroke-width="2.5" stroke-linecap="round" opacity="0.7"/>
+</svg>

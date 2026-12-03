@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <rect width="120" height="120" rx="20" fill="#F2F6F9"/>
+  <circle cx="60" cy="64" r="42" fill="#E1ECF4" opacity="0.75"/>
+  <!-- Traditional stainless steel milk can (chambu/can) -->
+  <rect x="44" y="23" width="32" height="8" rx="3" fill="#B5C4D0" stroke="#4D6273" stroke-width="2.2"/>
+  <path d="M47 31H73L77 44L82 54V90C82 94.4 78.4 98 74 98H46C41.6 98 38 94.4 38 90V54L43 44L47 31Z" fill="#E9EFF4" stroke="#4D6273" stroke-width="2.5" stroke-linejoin="round"/>
+  <!-- Handle -->
+  <path d="M77 45C85 45 88 53 84 62" stroke="#4D6273" stroke-width="2.5" stroke-linecap="round"/>
+  <!-- Milk wave emblem -->
+  <circle cx="60" cy="70" r="14" fill="#FFFFFF" stroke="#89A4B8" stroke-width="1.8"/>
+  <path d="M49 71C53 67 57 74 61 70C65 66 68 72 71 70V79C68 82 52 82 49 79V71Z" fill="#D5E8F7"/>
+  <path d="M44 56V86" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" opacity="0.8"/>
+</svg>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <rect width="120" height="120" rx="20" fill="#FBF1DE"/>
+  <circle cx="60" cy="64" r="42" fill="#F2DEC0" opacity="0.75"/>
+  <!-- Terracotta bowl of wheat -->
+  <path d="M28 66H92C90 83 78 94 60 94C42 94 30 83 28 66Z" fill="#B84A27" stroke="#7E2E14" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M26 66C26 62.5 41 60 60 60C79 60 94 62.5 94 66C94 69.5 79 72 60 72C41 72 26 69.5 26 66Z" fill="#D9683A" stroke="#7E2E14" stroke-width="2.2"/>
+  <!-- Mound of golden wheat grains -->
+  <path d="M34 64C40 50 50 45 60 45C70 45 80 50 86 64C76 67 44 67 34 64Z" fill="#CA8B35" stroke="#8D5918" stroke-width="2"/>
+  <!-- Wheat stalks -->
+  <path d="M60 46V23M60 36L52 31M60 31L68 26M60 41L68 36M60 28L52 23" stroke="#9C651C" stroke-width="2.2" stroke-linecap="round"/>
+  <ellipse cx="50" cy="56" rx="3.5" ry="2" transform="rotate(-15 50 56)" fill="#ECC074"/>
+  <ellipse cx="62" cy="53" rx="3.5" ry="2" transform="rotate(10 62 53)" fill="#ECC074"/>
+  <ellipse cx="71" cy="58" rx="3.5" ry="2" transform="rotate(-22 71 58)" fill="#ECC074"/>
+</svg>

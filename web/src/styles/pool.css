@@ -1,0 +1,968 @@
+/* ==========================================================================
+   HALLI SANTHE — POOL DETAIL SCREEN
+   Restrained Indian Rural Commerce · Warm Ivory · Deep Forest · Terracotta
+   ========================================================================== */
+
+.pool-page-shell {
+  --hs-ivory: #f5f0e5;
+  --hs-surface: #fcf9f3;
+  --hs-white: #ffffff;
+  --hs-border: #ded6c5;
+  --hs-border-strong: #c8bea8;
+  --hs-olive: #302f22;
+  --hs-olive-secondary: #5e5b47;
+  --hs-olive-muted: #7e7a65;
+  --hs-forest: #24563c;
+  --hs-forest-hover: #1c4430;
+  --hs-forest-soft: #eaf2ed;
+  --hs-terracotta: #b96d48;
+  --hs-terracotta-dark: #8f4a2a;
+  --hs-gold: #c9a45c;
+  --hs-gold-soft: #faf3e2;
+
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--hs-ivory);
+  color: var(--hs-olive);
+  font-family: var(--font-body);
+  padding-bottom: 48px;
+}
+
+/* ==========================================================================
+   A. COMPACT TOP NAVIGATION
+   ========================================================================== */
+.pool-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--hs-surface);
+  border-bottom: 1px solid var(--hs-border);
+}
+
+.pool-header-inner {
+  width: min(1080px, 100%);
+  margin: 0 auto;
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pool-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pool-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--hs-border);
+  background: var(--hs-white);
+  color: var(--hs-olive);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.pool-back-btn:hover {
+  border-color: var(--hs-border-strong);
+  background: var(--hs-ivory);
+}
+
+.pool-header-divider {
+  width: 1px;
+  height: 18px;
+  background: var(--hs-border);
+  flex-shrink: 0;
+}
+
+.pool-brand-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.pool-brand-title {
+  font-weight: 700;
+  font-size: 0.96rem;
+  color: var(--hs-olive);
+  letter-spacing: -0.01em;
+}
+
+.pool-village-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--hs-olive-secondary);
+}
+
+.pool-village-chip svg {
+  color: var(--hs-terracotta);
+}
+
+.pool-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.pool-viewer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 4px;
+  border: 1px solid var(--hs-border);
+  background: var(--hs-white);
+  color: var(--hs-olive-secondary);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pool-viewer-pill svg {
+  color: var(--hs-terracotta);
+}
+
+.pool-viewer-pill strong {
+  font-family: var(--font-mono);
+  color: var(--hs-olive);
+}
+
+@media (max-width: 560px) {
+  .pool-viewer-label {
+    display: none;
+  }
+}
+
+.pool-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 4px;
+  background: var(--hs-forest-soft);
+  color: var(--hs-forest);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.pool-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--hs-forest);
+}
+
+.pool-lang-toggle {
+  display: inline-flex;
+  border: 1px solid var(--hs-border);
+  border-radius: 6px;
+  background: var(--hs-white);
+  overflow: hidden;
+}
+
+.pool-lang-toggle button {
+  border: none;
+  background: transparent;
+  padding: 5px 9px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--hs-olive-secondary);
+  cursor: pointer;
+}
+
+.pool-lang-toggle button.active {
+  background: var(--hs-olive);
+  color: var(--hs-ivory);
+}
+
+/* ==========================================================================
+   MAIN CONTAINER & PRODUCT SWITCHER
+   ========================================================================== */
+.pool-container {
+  width: min(1080px, 100%);
+  margin: 0 auto;
+  padding: 14px 16px 32px;
+}
+
+.pool-product-switcher {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 12px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--hs-border);
+  scrollbar-width: none;
+}
+
+.pool-product-switcher::-webkit-scrollbar {
+  display: none;
+}
+
+.pool-switch-tab {
+  flex-shrink: 0;
+  padding: 7px 14px;
+  border-radius: 6px;
+  border: 1px solid var(--hs-border);
+  background: var(--hs-surface);
+  color: var(--hs-olive-secondary);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.pool-switch-tab:hover {
+  border-color: var(--hs-border-strong);
+  color: var(--hs-olive);
+}
+
+.pool-switch-tab.active {
+  background: var(--hs-olive);
+  border-color: var(--hs-olive);
+  color: var(--hs-ivory);
+}
+
+/* ==========================================================================
+   RESPONSIVE LAYOUT GRID
+   Mobile-first: Product/Price -> Pot/Progress -> Join CTA -> Tiers -> Activity
+   Desktop: Left = Pot/Progress (sticky), Right = Product/Price + CTA + Tiers + Activity
+   ========================================================================== */
+.pool-layout-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  grid-template-areas:
+    'product'
+    'pot'
+    'details';
+  gap: 20px;
+}
+
+.pool-area-product {
+  grid-area: product;
+}
+
+.pool-area-pot {
+  grid-area: pot;
+}
+
+.pool-area-details {
+  grid-area: details;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+@media (min-width: 880px) {
+  .pool-layout-grid {
+    grid-template-columns: 0.92fr 1.08fr;
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      'pot product'
+      'pot details';
+    gap: 24px 32px;
+    align-items: start;
+  }
+
+  .pool-area-pot {
+    position: sticky;
+    top: 68px;
+  }
+}
+
+/* ==========================================================================
+   B & C. PRODUCT INFORMATION + CURRENT COMMUNITY PRICE
+   ========================================================================== */
+.pool-product-section {
+  background: var(--hs-white);
+  border: 1px solid var(--hs-border);
+  border-radius: 8px;
+  padding: 18px;
+}
+
+.pool-product-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--hs-border);
+}
+
+.pool-product-media {
+  width: 72px;
+  height: 72px;
+  border-radius: 6px;
+  background: var(--hs-ivory);
+  border: 1px solid var(--hs-border);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.pool-product-img {
+  width: 60px;
+  height: 60px;
+  object-fit: contain;
+}
+
+.pool-product-header-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.pool-product-kicker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--hs-terracotta-dark);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 4px;
+}
+
+.pool-unit-text {
+  font-family: var(--font-mono);
+  color: var(--hs-olive-secondary);
+}
+
+.pool-product-title {
+  font-size: 1.32rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--hs-olive);
+  margin-bottom: 5px;
+}
+
+.pool-product-desc {
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: var(--hs-olive-secondary);
+}
+
+/* Price & Savings Summary */
+.pool-price-summary {
+  padding-top: 16px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.pool-price-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pool-price-caption {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--hs-olive-secondary);
+}
+
+.pool-price-figure {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pool-price-figure strong {
+  font-family: var(--font-mono);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.05;
+  color: var(--hs-olive);
+}
+
+.pool-price-figure span {
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: var(--hs-olive-secondary);
+}
+
+.pool-price-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pool-price-row-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--hs-olive-secondary);
+}
+
+.pool-shop-strike {
+  color: var(--hs-olive-muted);
+  font-family: var(--font-mono);
+}
+
+.pool-price-row-item.savings {
+  color: var(--hs-forest);
+}
+
+.pool-price-row-item.savings strong {
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+/* ==========================================================================
+   D & E. INTEGRATED COMMUNITY POT & DEMAND PROGRESS
+   ========================================================================== */
+.pool-pot-panel {
+  background: var(--hs-white);
+  border: 1px solid var(--hs-border);
+  border-radius: 8px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.pool-pot-visual-wrap {
+  background: var(--hs-ivory);
+  border-radius: 6px;
+  padding: 12px 8px 6px;
+  display: flex;
+  justify-content: center;
+}
+
+.community-pot-stage {
+  position: relative;
+  width: min(250px, 70vw);
+  aspect-ratio: 320 / 360;
+}
+
+.community-pot-svg-back,
+.community-pot-canvas,
+.community-pot-svg-front {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.community-pot-svg-back {
+  z-index: 1;
+}
+
+.community-pot-canvas {
+  z-index: 2;
+  pointer-events: none;
+}
+
+.community-pot-svg-front {
+  z-index: 3;
+  pointer-events: none;
+}
+
+.community-crate-stage {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.community-crate-view {
+  width: 100%;
+  position: relative;
+  touch-action: pan-y;
+}
+
+.community-crate-view canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.community-crate-caption {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--hs-olive-muted);
+}
+
+/* Progress & Milestone Facts */
+.pool-progress-block {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pool-demand-headline {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pool-demand-label {
+  display: block;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--hs-olive-muted);
+  margin-bottom: 2px;
+}
+
+.pool-demand-number {
+  font-family: var(--font-mono);
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--hs-olive);
+  font-variant-numeric: tabular-nums;
+}
+
+.pool-demand-target {
+  margin-left: 5px;
+  font-size: 0.84rem;
+  color: var(--hs-olive-secondary);
+}
+
+.pool-families-badge {
+  font-size: 0.84rem;
+  color: var(--hs-olive-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.pool-families-badge strong {
+  font-family: var(--font-mono);
+  color: var(--hs-olive);
+}
+
+.pool-progress-bar {
+  width: 100%;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--hs-ivory);
+  border: 1px solid var(--hs-border);
+  overflow: hidden;
+}
+
+.pool-progress-fill {
+  height: 100%;
+  background: var(--hs-forest);
+  transition: width 0.35s ease;
+}
+
+.pool-milestone-facts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 1px solid var(--hs-border);
+  border-bottom: 1px solid var(--hs-border);
+  font-variant-numeric: tabular-nums;
+}
+
+.pool-milestone-facts dt {
+  font-size: 0.72rem;
+  color: var(--hs-olive-muted);
+  margin-bottom: 2px;
+}
+
+.pool-milestone-facts dd {
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--hs-olive);
+}
+
+.pool-milestone-facts dd.highlight {
+  color: var(--hs-terracotta-dark);
+}
+
+.pool-milestone-facts dd.price {
+  color: var(--hs-forest);
+}
+
+.pool-max-tier-note {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--hs-forest-soft);
+  color: var(--hs-forest);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+/* Understated demand testing strip */
+.pool-sim-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pool-sim-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--hs-olive-muted);
+}
+
+.pool-sim-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pool-sim-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-radius: 5px;
+  border: 1px solid var(--hs-border);
+  background: var(--hs-surface);
+  color: var(--hs-olive);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pool-sim-btn:hover {
+  border-color: var(--hs-terracotta);
+  background: var(--hs-ivory);
+}
+
+.pool-sim-btn.reset {
+  color: var(--hs-olive-muted);
+}
+
+.pool-sim-btn.add-user {
+  font-family: var(--font-body);
+  border-color: var(--hs-forest);
+  background: var(--hs-forest-soft);
+  color: var(--hs-forest);
+}
+
+.pool-sim-btn.add-user:hover {
+  background: var(--hs-forest);
+  color: var(--hs-white);
+}
+
+/* ==========================================================================
+   H. PRIMARY JOIN POOL CTA
+   ========================================================================== */
+.pool-cta-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pool-join-btn {
+  width: 100%;
+  min-height: 50px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 13px 20px;
+  border-radius: 6px;
+  border: none;
+  background: var(--hs-forest);
+  color: var(--hs-white);
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.pool-join-btn:hover {
+  background: var(--hs-forest-hover);
+}
+
+.pool-join-btn.joined {
+  background: #1b432e;
+}
+
+.pool-join-confirm {
+  padding: 12px 14px;
+  border-radius: 6px;
+  background: var(--hs-forest-soft);
+  border: 1px solid #bfd8c8;
+  color: var(--hs-forest);
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+.pool-join-confirm strong {
+  display: block;
+  margin-bottom: 2px;
+}
+
+/* ==========================================================================
+   F. PRICE PROGRESSION TABLE
+   ========================================================================== */
+.pool-section-block {
+  background: var(--hs-white);
+  border: 1px solid var(--hs-border);
+  border-radius: 8px;
+  padding: 18px;
+}
+
+.pool-section-header {
+  margin-bottom: 12px;
+}
+
+.pool-section-heading {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--hs-olive);
+}
+
+.pool-section-subtext {
+  font-size: 0.82rem;
+  color: var(--hs-olive-secondary);
+  margin-top: 2px;
+}
+
+.pool-tier-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.pool-tier-table th {
+  text-align: left;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--hs-olive-muted);
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--hs-border);
+}
+
+.pool-tier-table th.align-right,
+.pool-tier-table td.align-right {
+  text-align: right;
+}
+
+.pool-tier-table td {
+  padding: 11px 0;
+  border-bottom: 1px solid var(--hs-border);
+  font-size: 0.9rem;
+}
+
+.pool-tier-table tbody tr:last-child td {
+  border-bottom: none;
+  padding-bottom: 2px;
+}
+
+.pool-tier-table tr.is-current {
+  background: var(--hs-gold-soft);
+}
+
+.pool-tier-table tr.is-current td:first-child {
+  padding-left: 8px;
+  border-top-left-radius: 4px;
+  border-bottom-left-radius: 4px;
+}
+
+.pool-tier-table tr.is-current td:last-child {
+  padding-right: 8px;
+  border-top-right-radius: 4px;
+  border-bottom-right-radius: 4px;
+}
+
+.tier-demand-cell {
+  font-weight: 600;
+  color: var(--hs-olive);
+}
+
+.tier-price-cell {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--hs-olive);
+}
+
+.tier-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.tier-pill.current {
+  background: var(--hs-gold);
+  color: var(--hs-olive);
+}
+
+.tier-pill.unlocked {
+  background: var(--hs-forest-soft);
+  color: var(--hs-forest);
+}
+
+.tier-pill.next {
+  border: 1px solid var(--hs-terracotta);
+  color: var(--hs-terracotta-dark);
+}
+
+.tier-pill.upcoming {
+  color: var(--hs-olive-muted);
+}
+
+/* ==========================================================================
+   G. RECENT VILLAGE ACTIVITY (SECONDARY)
+   ========================================================================== */
+.pool-activity-section {
+  background: var(--hs-surface);
+}
+
+.pool-activity-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pool-live-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  border: 1px solid var(--hs-border);
+  background: var(--hs-white);
+  color: var(--hs-olive-muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pool-live-toggle.is-live {
+  border-color: #bfd8c8;
+  background: var(--hs-forest-soft);
+  color: var(--hs-forest);
+}
+
+.pool-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--hs-olive-muted);
+}
+
+.pool-live-toggle.is-live .pool-live-dot {
+  background: var(--hs-forest);
+}
+
+.pool-activity-list {
+  list-style: none;
+  margin-top: 10px;
+}
+
+.pool-activity-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--hs-border);
+}
+
+.pool-activity-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.pool-activity-bullet {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--hs-terracotta);
+  margin-top: 6px;
+  flex-shrink: 0;
+}
+
+.pool-activity-row.type-milestone .pool-activity-bullet {
+  background: var(--hs-forest);
+}
+
+.pool-activity-content {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 1;
+  flex-wrap: wrap;
+}
+
+.pool-activity-text {
+  font-size: 0.84rem;
+  color: var(--hs-olive-secondary);
+  line-height: 1.4;
+}
+
+.pool-activity-text strong {
+  color: var(--hs-olive);
+}
+
+.pool-activity-time {
+  font-size: 0.74rem;
+  color: var(--hs-olive-muted);
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   MOBILE REFINEMENTS (360px - 430px)
+   ========================================================================== */
+@media (max-width: 440px) {
+  .pool-header-inner {
+    padding: 8px 12px;
+  }
+
+  .pool-back-text,
+  .pool-header-divider {
+    display: none;
+  }
+
+  .pool-container {
+    padding: 12px 12px 28px;
+  }
+
+  .pool-product-section,
+  .pool-pot-panel,
+  .pool-section-block {
+    padding: 14px;
+  }
+
+  .pool-price-figure strong {
+    font-size: 1.75rem;
+  }
+
+  .pool-milestone-facts {
+    gap: 6px;
+  }
+}
