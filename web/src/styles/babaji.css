@@ -739,7 +739,7 @@
 .babaji-bottom-bar {
   pointer-events: auto;
   align-self: flex-start;
-  width: min(295px, 100%);
+  width: min(228px, 100%);
   display: flex;
   align-items: center;
   gap: 5px;
