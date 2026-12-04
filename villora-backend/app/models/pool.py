@@ -78,6 +78,9 @@ class PoolDoc(MongoModel):
     maximum_demand: Optional[float] = Field(default=None, gt=0)
     awarded_supplier_id: Optional[EntityId] = None
     award: Optional[dict[str, Any]] = None
+    parent_offering_id: Optional[EntityId] = None
+    aggregation_group_id: Optional[EntityId] = None
+    is_area_instance: bool = Field(default=False)
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
 
@@ -92,6 +95,37 @@ class PoolDoc(MongoModel):
         if normalized not in valid_states:
             raise ValueError(f"Invalid pool state: {self.state!r}")
         return self
+
+
+class PoolOfferingDoc(MongoModel):
+    """Common parent pool offering linking independent area-wise pool instances.
+
+    Stores shared product/supplier/pricing configuration and target villages,
+    plus an aggregation_group_id for future cross-village demand aggregation.
+    """
+
+    id: Optional[EntityId] = Field(default=None, alias="_id")
+    supplier_id: EntityId
+    supplier_product_id: EntityId
+    product_id: EntityId
+    product_name: str = Field(..., min_length=1, max_length=160)
+    brand: str = Field(default="Standard", max_length=100)
+    quantity_unit: str = Field(default="unit", max_length=32)
+    shop_price: float = Field(..., gt=0)
+    tiers: list[PriceTier] = Field(default_factory=list)
+    minimum_demand: float = Field(default=0, ge=0)
+    maximum_demand: Optional[float] = Field(default=None, gt=0)
+    collection_duration_days: int = Field(default=3, ge=1, le=60)
+    additional_collection_days: int = Field(default=0, ge=0, le=30)
+    max_extension_count: int = Field(default=2, ge=0, le=10)
+    expected_delivery_hours: int = Field(default=24, ge=1, le=720)
+    instructions: Optional[str] = Field(default=None, max_length=1000)
+    target_villages: list[str] = Field(default_factory=list)
+    area_pool_ids: list[EntityId] = Field(default_factory=list)
+    aggregation_group_id: Optional[EntityId] = None
+    status: str = Field(default="ACTIVE")
+    created_at: datetime = Field(default_factory=utc_now)
+    updated_at: datetime = Field(default_factory=utc_now)
 
 
 class OrderLineContract(BaseModel):

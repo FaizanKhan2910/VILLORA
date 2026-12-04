@@ -180,7 +180,10 @@ export function VillagerDashboardPage({ lang, onLangChange, onNavigate, accessNo
     );
   }
 
-  const { dashboard_state: state, user, village, household, family, orders, savings, notifications, pending_member_requests } = data;
+  const { dashboard_state: state, user, village, household, family, pools: areaPools = [], orders, savings, notifications, pending_member_requests } = data;
+  const activeAreaPools = areaPools.filter((p) =>
+    ['OPEN', 'TARGET_REACHED', 'EXTENDED'].includes(String(p.state || '').toUpperCase())
+  );
   const unreadCount = notifications.filter((n) => !n.is_read).length;
   const isVerifier = user.role === 'CAPTAIN' || user.role === 'ADMIN' || ((user.role === 'SHG' || user.role === 'GRAM_SEVAK') && user.is_authorized_verifier);
   const villageDisplay = village?.name ?? user.village_name ?? 'Your Village';
@@ -473,9 +476,76 @@ export function VillagerDashboardPage({ lang, onLangChange, onNavigate, accessNo
 
           {/* Tab: My Orders & Pickup */}
           {tab === 'orders' && (
-            <section>
-              <div className="vd-section-head">
-                <h2 className="vd-section-title">{t.myOrders}</h2>
+            <>
+              {activeAreaPools.length > 0 && (
+                <section style={{ marginBottom: 20 }}>
+                  <div className="vd-section-head">
+                    <h2 className="vd-section-title">Active Pools in {villageDisplay}</h2>
+                    <span className="vd-count-pill">{activeAreaPools.length} pools</span>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
+                    {activeAreaPools.map((ap) => {
+                      const moq = Number(ap.minimum_quantity ?? 0);
+                      const collected = Number(ap.total_qty ?? 0);
+                      const remaining = moq > 0 ? Math.max(0, Math.round((moq - collected) * 100) / 100) : 0;
+                      const pct = ap.progress_pct ?? (moq > 0 ? Math.min(100, Math.round((collected / moq) * 1000) / 10) : 100);
+                      const unitPriceVal = ap.current_unit_price ?? ap.shop_price;
+                      return (
+                        <article key={String(ap.id)} className="vd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                            {ap.images && ap.images[0] && (
+                              <img
+                                src={ap.images[0]}
+                                alt={ap.product}
+                                style={{ width: 48, height: 48, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }}
+                              />
+                            )}
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                                <strong>{ap.product} ({ap.brand})</strong>
+                                <span className="hs-badge hs-badge-verified">{ap.state.replace(/_/g, ' ')}</span>
+                              </div>
+                              <div style={{ fontSize: '0.82rem', color: '#5b5246' }}>
+                                {ap.supplier_name ? `${ap.supplier_name} · ` : ''}{ap.village}
+                              </div>
+                            </div>
+                          </div>
+                          <div style={{ fontSize: '0.85rem', display: 'flex', justifyContent: 'space-between' }}>
+                            <span>Price: <strong>₹{unitPriceVal}/{ap.unit}</strong></span>
+                            <span>Collected: <strong>{collected}/{moq > 0 ? moq : '—'} {ap.unit}</strong></span>
+                          </div>
+                          {moq > 0 && (
+                            <div>
+                              <div style={{ height: 7, borderRadius: 999, background: '#e5e0d5', overflow: 'hidden' }}>
+                                <div style={{ height: '100%', width: `${Math.min(100, pct)}%`, background: ap.moq_reached ? '#16a34a' : '#2563eb' }} />
+                              </div>
+                              <div style={{ fontSize: '0.78rem', color: '#5b5246', marginTop: 4, display: 'flex', justifyContent: 'space-between' }}>
+                                <span>{pct}% of MOQ ({ap.households} households)</span>
+                                <span>{remaining > 0 ? `${remaining} ${ap.unit} needed` : 'MOQ reached'}</span>
+                              </div>
+                            </div>
+                          )}
+                          {ap.closes_at && (
+                            <div style={{ fontSize: '0.78rem', color: '#6b6256' }}>
+                              Deadline: {new Date(ap.closes_at).toLocaleDateString()}
+                            </div>
+                          )}
+                          <button
+                            type="button"
+                            className="vd-btn-solid"
+                            onClick={() => onNavigate(`/pool/${ap.id}/live`)}
+                          >
+                            View &amp; Join Pool
+                          </button>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+              <section>
+                <div className="vd-section-head">
+                  <h2 className="vd-section-title">{t.myOrders}</h2>
                 <span className="vd-count-pill">{orders.length} orders</span>
               </div>
               {orders.length === 0 ? (
@@ -589,7 +659,8 @@ export function VillagerDashboardPage({ lang, onLangChange, onNavigate, accessNo
                   </article>
                 ))
               )}
-            </section>
+              </section>
+            </>
           )}
 
           {/* Tab: Household Wallet */}
@@ -727,7 +798,7 @@ export function VillagerDashboardPage({ lang, onLangChange, onNavigate, accessNo
                   </div>
                 ))
               )}
-            </section>
+              </section>
           )}
         </main>
       </div>

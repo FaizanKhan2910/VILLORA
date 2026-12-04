@@ -64,7 +64,7 @@ def catalog_products(
         cluster_id = ctx["cluster_id"]
         cluster_name = ctx["cluster"]["name"] if ctx["cluster"] else None
         village_name = ctx["village_name"]
-    items = catalog.list_catalog_products(d, cluster_id=cluster_id, category=category, q=q)
+    items = catalog.list_catalog_products(d, cluster_id=cluster_id, village_name=village_name, category=category, q=q)
     return {
         "products": items,
         "cluster_id": catalog._id_str(cluster_id),
@@ -80,10 +80,12 @@ def catalog_product_detail(
     d: Database = Depends(db.get_db),
 ):
     cluster_id = None
+    village_name = None
     if user:
         ctx = catalog.resolve_user_cluster_context(d, user)
         cluster_id = ctx["cluster_id"]
-    return catalog.get_catalog_product_detail(d, product_key, cluster_id=cluster_id)
+        village_name = ctx["village_name"]
+    return catalog.get_catalog_product_detail(d, product_key, cluster_id=cluster_id, village_name=village_name)
 
 
 @router.post("/pools/match")

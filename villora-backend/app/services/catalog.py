@@ -1,6 +1,7 @@
 """Catalog browsing, brand-isolated pool matching, and verified family order/payment service."""
 from __future__ import annotations
 
+import re
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
@@ -77,9 +78,26 @@ def _product_group_key(prod: dict[str, Any]) -> str:
     return str(prod.get("product_group") or prod.get("catalogue_id") or prod["_id"])
 
 
-def _active_pools_by_product(d: Database, cluster_id: Any) -> dict[Any, list[dict[str, Any]]]:
+def _active_pools_by_product(
+    d: Database,
+    cluster_id: Any,
+    village_name: Optional[str] = None,
+) -> dict[Any, list[dict[str, Any]]]:
     query: dict[str, Any] = {"state": {"$in": ACTIVE_POOL_STATES}}
-    if cluster_id is not None:
+    if village_name:
+        v_regex = {"$regex": f"^{re.escape(village_name)}$", "$options": "i"}
+        if cluster_id is not None:
+            query["$or"] = [
+                {"village": v_regex},
+                {
+                    "cluster_id": cluster_id,
+                    "is_area_instance": {"$ne": True},
+                    "parent_offering_id": None,
+                },
+            ]
+        else:
+            query["village"] = v_regex
+    elif cluster_id is not None:
         query["cluster_id"] = cluster_id
     out: dict[Any, list[dict[str, Any]]] = {}
     for p in d.pools.find(query).sort("_id", 1):
@@ -106,10 +124,11 @@ def list_catalog_products(
     d: Database,
     *,
     cluster_id: Any = None,
+    village_name: Optional[str] = None,
     category: Optional[str] = None,
     q: Optional[str] = None,
 ) -> list[dict[str, Any]]:
-    pools_map = _active_pools_by_product(d, cluster_id)
+    pools_map = _active_pools_by_product(d, cluster_id, village_name=village_name)
     grouped: dict[str, dict[str, Any]] = {}
     search_lower = q.strip().lower() if q and q.strip() else None
     cat_lower = category.strip().lower() if category and category.strip() and category.strip().lower() != "all" else None
@@ -174,8 +193,9 @@ def get_catalog_product_detail(
     product_key: str,
     *,
     cluster_id: Any = None,
+    village_name: Optional[str] = None,
 ) -> dict[str, Any]:
-    pools_map = _active_pools_by_product(d, cluster_id)
+    pools_map = _active_pools_by_product(d, cluster_id, village_name=village_name)
     clauses: list[dict[str, Any]] = [
         {"product_group": product_key},
         {"catalogue_id": product_key},
@@ -260,13 +280,23 @@ def find_or_create_matching_pool(
     if brand is not None and brand.strip().lower() != prod_brand.lower():
         raise HTTPException(422, f"Brand '{brand}' does not match product '{prod.get('name_en')}' ({prod_brand})")
 
-    # 1. Look for existing OPEN pool for (product_id, brand, cluster_id)
+    v_regex = {"$regex": f"^{re.escape(village_name)}$", "$options": "i"}
+    # 1. Look for existing OPEN pool for (product_id, brand, village) first, then legacy non-area cluster pool
     existing_open = d.pools.find_one({
         "product_id": pid,
         "brand": prod_brand,
-        "cluster_id": cluster_id,
+        "village": v_regex,
         "state": {"$in": OPEN_POOL_STATES},
     })
+    if not existing_open:
+        existing_open = d.pools.find_one({
+            "product_id": pid,
+            "brand": prod_brand,
+            "cluster_id": cluster_id,
+            "is_area_instance": {"$ne": True},
+            "parent_offering_id": None,
+            "state": {"$in": OPEN_POOL_STATES},
+        })
     if existing_open:
         return {
             "pool_id": _id_str(existing_open["_id"]),
@@ -276,13 +306,22 @@ def find_or_create_matching_pool(
             "participation_state": ctx["dashboard_state"],
         }
 
-    # 2. Look for existing in-progress pool for (product_id, brand, cluster_id)
+    # 2. Look for existing in-progress pool for (product_id, brand, village) or legacy cluster pool
     existing_active = d.pools.find_one({
         "product_id": pid,
         "brand": prod_brand,
-        "cluster_id": cluster_id,
+        "village": v_regex,
         "state": {"$in": ACTIVE_POOL_STATES},
     })
+    if not existing_active:
+        existing_active = d.pools.find_one({
+            "product_id": pid,
+            "brand": prod_brand,
+            "cluster_id": cluster_id,
+            "is_area_instance": {"$ne": True},
+            "parent_offering_id": None,
+            "state": {"$in": ACTIVE_POOL_STATES},
+        })
     if existing_active:
         return {
             "pool_id": _id_str(existing_active["_id"]),
@@ -326,6 +365,12 @@ def join_pool_for_verified_family(
     if p.get("cluster_id") is not None and ctx["cluster_id"] is not None:
         if p["cluster_id"] != ctx["cluster_id"]:
             raise HTTPException(403, "You cannot join a pool outside your village cluster")
+
+    if p.get("is_area_instance") or p.get("parent_offering_id") is not None:
+        pool_village = (p.get("village") or "").strip().lower()
+        user_village = (ctx.get("village_name") or "").strip().lower()
+        if not user_village or (pool_village and pool_village != user_village):
+            raise HTTPException(403, f"You cannot join a pool for {p.get('village')} from your village ({ctx.get('village_name') or 'unassigned'})")
 
     if str(p.get("state", "")).upper() not in ("OPEN", "TARGET_REACHED", "EXTENDED"):
         raise HTTPException(409, "Pool is not open for orders")

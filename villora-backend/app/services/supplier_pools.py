@@ -1,6 +1,7 @@
 """Supplier-controlled pool creation, lifecycle transitions, 3 supplier decisions, and delivery stages."""
 from __future__ import annotations
 
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
@@ -19,6 +20,7 @@ from ..models import (
     DeliveryStatus,
     PoolDoc,
     PoolExtensionEntry,
+    PoolOfferingDoc,
     SupplierAssignmentDoc,
     SupplierAssignmentStatus,
     hash_pickup_otp,
@@ -108,12 +110,70 @@ def _convert_supplier_tiers(sp_tiers: list[dict[str, Any]]) -> tuple[list[dict[s
     return out, highest_price
 
 
-def create_supplier_pool(
+def _resolve_target_area(
+    d: Database,
+    sup: dict[str, Any],
+    sp: dict[str, Any],
+    *,
+    village_raw: Optional[str],
+    cluster_id_raw: Any,
+) -> dict[str, Any]:
+    """Validate and resolve a single target village/cluster for supplier pool creation."""
+    village_name = (village_raw or "").strip()
+    cluster = None
+    village_doc = None
+    cid_input = cluster_id_raw
+
+    if village_name:
+        village_doc = d.villages.find_one({"name": {"$regex": f"^{re.escape(village_name)}$", "$options": "i"}})
+        if village_doc:
+            village_name = village_doc["name"]
+            if cid_input is None:
+                cid_input = village_doc.get("cluster_id")
+
+    if cid_input is not None:
+        cid = auth.parse_entity_id(str(cid_input))
+        cluster = d.clusters.find_one({"_id": cid})
+        if not cluster:
+            raise HTTPException(404, "Target cluster not found")
+        if not village_name:
+            v_in_cluster = d.villages.find_one({"cluster_id": cid})
+            if v_in_cluster:
+                village_doc = v_in_cluster
+                village_name = v_in_cluster["name"]
+            else:
+                village_name = cluster["name"]
+    else:
+        cid = None
+        if not village_name:
+            raise HTTPException(422, "Select a target village or cluster")
+
+    sup_clusters = sup.get("serviceable_clusters") or []
+    sp_clusters = sp.get("serviceable_clusters") or []
+    allowed_clusters = sp_clusters if sp_clusters else sup_clusters
+    if cid is not None and allowed_clusters and cid not in allowed_clusters:
+        raise HTTPException(403, f"You are not authorized to create a pool for cluster '{cid}'")
+
+    sp_villages = [v.lower() for v in (sp.get("serviceable_villages") or [])]
+    sup_villages = [v.lower() for v in (sup.get("available_delivery_locations") or [])]
+    allowed_villages = sp_villages or sup_villages
+    if allowed_villages and village_name.lower() not in allowed_villages and (not cid or cid not in allowed_clusters):
+        raise HTTPException(403, f"Delivery location '{village_name}' is outside your authorized coverage")
+
+    return {
+        "village_name": village_name,
+        "village_doc": village_doc,
+        "cluster_id": cid,
+        "allowed_clusters": allowed_clusters,
+    }
+
+
+def create_supplier_pool_offering(
     d: Database,
     user: dict[str, Any],
     payload: dict[str, Any],
 ) -> dict[str, Any]:
-    """Create a supplier-controlled pool from an existing verified supplier product."""
+    """Create a common parent offering and one independent area pool instance per selected village."""
     sup = get_supplier_for_user(d, user, required=True)
     assert sup is not None
     if is_farmer_supplier(sup):
@@ -142,46 +202,33 @@ def create_supplier_pool(
     if unit != sp_unit:
         raise HTTPException(422, f"Pool unit '{unit}' must match catalogue product unit '{sp_unit}'")
 
-    # Validate village & cluster coverage
-    cluster_id_raw = payload.get("cluster_id")
-    village_name = (payload.get("village") or "").strip()
-    cluster = None
-    village_doc = None
-    if village_name:
-        village_doc = d.villages.find_one({"name": {"$regex": f"^{village_name}$", "$options": "i"}})
-        if village_doc:
-            village_name = village_doc["name"]
-            if cluster_id_raw is None:
-                cluster_id_raw = village_doc.get("cluster_id")
-    if cluster_id_raw is not None:
-        cid = auth.parse_entity_id(str(cluster_id_raw))
-        cluster = d.clusters.find_one({"_id": cid})
-        if not cluster:
-            raise HTTPException(404, "Target cluster not found")
-        if not village_name:
-            v_in_cluster = d.villages.find_one({"cluster_id": cid})
-            if v_in_cluster:
-                village_doc = v_in_cluster
-                village_name = v_in_cluster["name"]
-            else:
-                village_name = cluster["name"]
-    else:
-        cid = None
-        if not village_name:
-            raise HTTPException(422, "Select a target village or cluster")
+    # Normalize target villages (supports multi-village list or legacy single village/cluster_id)
+    raw_villages = payload.get("villages") or []
+    target_inputs: list[tuple[Optional[str], Any]] = []
+    seen_v: set[str] = set()
+    for v_item in raw_villages:
+        cleaned = str(v_item or "").strip()
+        if cleaned and cleaned.lower() not in seen_v:
+            seen_v.add(cleaned.lower())
+            target_inputs.append((cleaned, payload.get("cluster_id")))
 
-    # Authorization check: supplier & product must serve this cluster/village
-    sup_clusters = sup.get("serviceable_clusters") or []
-    sp_clusters = sp.get("serviceable_clusters") or []
-    allowed_clusters = sp_clusters if sp_clusters else sup_clusters
-    if cid is not None and allowed_clusters and cid not in allowed_clusters:
-        raise HTTPException(403, "You are not authorized to create a pool for this cluster")
+    if not target_inputs:
+        single_v = (payload.get("village") or "").strip()
+        target_inputs.append((single_v or None, payload.get("cluster_id")))
 
-    sp_villages = [v.lower() for v in (sp.get("serviceable_villages") or [])]
-    sup_villages = [v.lower() for v in (sup.get("available_delivery_locations") or [])]
-    allowed_villages = sp_villages or sup_villages
-    if allowed_villages and village_name.lower() not in allowed_villages and (not cid or cid not in allowed_clusters):
-        raise HTTPException(403, f"Delivery location '{village_name}' is outside your authorized coverage")
+    resolved_areas = [
+        _resolve_target_area(d, sup, sp, village_raw=v_raw, cluster_id_raw=c_raw)
+        for v_raw, c_raw in target_inputs
+    ]
+    # Deduplicate resolved village names in case aliases resolved to the same village
+    dedup_areas: list[dict[str, Any]] = []
+    seen_resolved: set[str] = set()
+    for area in resolved_areas:
+        key = area["village_name"].lower()
+        if key not in seen_resolved:
+            seen_resolved.add(key)
+            dedup_areas.append(area)
+    resolved_areas = dedup_areas
 
     brand = (payload.get("brand") or sp.get("brand") or "Standard").strip()
 
@@ -198,36 +245,35 @@ def create_supplier_pool(
             shop_price=max_p or 100.0,
             description=sp.get("description"),
             images=sp.get("images") or [],
-            serviceable_clusters=allowed_clusters,
+            serviceable_clusters=resolved_areas[0]["allowed_clusters"],
         )
         d.supplier_products.update_one({"_id": sp["_id"]}, {"$set": {"product_id": master_pid}})
 
     now = datetime.now(timezone.utc)
 
-    # Check for any active pool for (product_id, brand, cluster_id)
-    cluster_dup_query: dict[str, Any] = {
-        "product_id": master_pid,
-        "brand": brand,
-        "state": {"$in": ACTIVE_SUPPLIER_POOL_STATES},
-    }
-    if cid is not None:
-        cluster_dup_query["cluster_id"] = cid
-    else:
-        cluster_dup_query["village"] = village_name
-
-    existing_pool = d.pools.find_one(cluster_dup_query)
-    if existing_pool:
-        is_legacy_orphan = (
-            existing_pool.get("supplier_id") is None
-            and not existing_pool.get("created_by_supplier")
-        )
-        if is_legacy_orphan and d.orders.count_documents({"pool_id": existing_pool["_id"]}) == 0:
-            d.pools.update_one(
-                {"_id": existing_pool["_id"]},
-                {"$set": {"state": "cancelled", "updated_at": now}},
+    # Check for any active pool for (product_id, brand, village) across all target areas before creating
+    for area in resolved_areas:
+        v_name = area["village_name"]
+        dup_query: dict[str, Any] = {
+            "product_id": master_pid,
+            "brand": brand,
+            "village": {"$regex": f"^{re.escape(v_name)}$", "$options": "i"},
+            "state": {"$in": ACTIVE_SUPPLIER_POOL_STATES},
+        }
+        existing_pool = d.pools.find_one(dup_query)
+        if existing_pool:
+            is_legacy_orphan = (
+                existing_pool.get("supplier_id") is None
+                and not existing_pool.get("created_by_supplier")
             )
-        else:
-            raise HTTPException(409, "An active pool already exists for this product, brand, and cluster")
+            if is_legacy_orphan and d.orders.count_documents({"pool_id": existing_pool["_id"]}) == 0:
+                d.pools.update_one(
+                    {"_id": existing_pool["_id"]},
+                    {"$set": {"state": "cancelled", "updated_at": now}},
+                )
+            else:
+                raise HTTPException(409, f"An active pool already exists for this product, brand, and village ({v_name})")
+
     opens_at = payload.get("opens_at") or now
     if isinstance(opens_at, str):
         opens_at = datetime.fromisoformat(opens_at.replace("Z", "+00:00"))
@@ -252,62 +298,121 @@ def create_supplier_pool(
     max_ext_days = max(addl_days, 7)
     max_ext_deadline = closes_at + timedelta(days=max_ext_days)
     exp_deliv_hours = int(payload.get("expected_delivery_hours") or 24)
+    instructions = (payload.get("instructions") or "").strip() or None
 
     tiers, max_tier_price = _convert_supplier_tiers(sp.get("pricing_tiers") or [])
     if not tiers or max_tier_price <= 0:
         raise HTTPException(422, "Supplier product must have valid pricing tiers")
 
-    new_pid = _next_int_id(d, "pools")
-    pool_model = PoolDoc(
-        _id=new_pid,
-        product_id=master_pid,
+    # Create common parent offering (also acts as aggregation_group_id for future cross-village demand aggregation)
+    offering_id = _next_int_id(d, "pool_offerings")
+    target_village_names = [a["village_name"] for a in resolved_areas]
+    offering_model = PoolOfferingDoc(
+        _id=offering_id,
         supplier_id=sup["_id"],
         supplier_product_id=sp["_id"],
-        created_by_supplier=True,
+        product_id=master_pid,
+        product_name=sp.get("name") or "Product",
         brand=brand,
-        cluster_id=cid,
-        village_id=village_doc["_id"] if village_doc else None,
-        village=village_name,
         quantity_unit=unit,
-        state="OPEN",
-        opens_at=opens_at,
-        closes_at=closes_at,
-        collection_duration_days=duration_days,
-        additional_collection_days=addl_days,
-        additional_collection_applied=False,
-        max_extension_count=max_ext_count,
-        extension_count=0,
-        max_extension_deadline=max_ext_deadline,
-        expected_delivery_hours=exp_deliv_hours,
-        instructions=(payload.get("instructions") or "").strip() or None,
         shop_price=max_tier_price,
         tiers=tiers,
         minimum_demand=min_qty,
         maximum_demand=max_qty,
-        awarded_supplier_id=sup["_id"],
+        collection_duration_days=duration_days,
+        additional_collection_days=addl_days,
+        max_extension_count=max_ext_count,
+        expected_delivery_hours=exp_deliv_hours,
+        instructions=instructions,
+        target_villages=target_village_names,
+        area_pool_ids=[],
+        aggregation_group_id=offering_id,
+        status="ACTIVE",
         created_at=now,
         updated_at=now,
     )
-    doc = pool_model.to_mongo()
-    try:
-        d.pools.insert_one(doc)
-    except DuplicateKeyError:
-        raise HTTPException(409, "An active pool already exists for this product, brand, and cluster")
-    ledger.append(
-        d,
-        "supplier_pool_created",
-        {
-            "pool_id": new_pid,
-            "supplier_id": _id_str(sup["_id"]),
-            "product_id": _id_str(master_pid),
-            "brand": brand,
-            "village": village_name,
-            "moq": min_qty,
-            "max_qty": max_qty,
-        },
-        related_pool_id=new_pid,
+    offering_doc = offering_model.to_mongo()
+    d.pool_offerings.insert_one(offering_doc)
+
+    created_views: list[dict[str, Any]] = []
+    created_pool_ids: list[Any] = []
+    for area in resolved_areas:
+        v_name = area["village_name"]
+        v_doc = area["village_doc"]
+        cid = area["cluster_id"]
+        new_pid = _next_int_id(d, "pools")
+        pool_model = PoolDoc(
+            _id=new_pid,
+            product_id=master_pid,
+            supplier_id=sup["_id"],
+            supplier_product_id=sp["_id"],
+            created_by_supplier=True,
+            brand=brand,
+            cluster_id=cid,
+            village_id=v_doc["_id"] if v_doc else None,
+            village=v_name,
+            quantity_unit=unit,
+            state="OPEN",
+            opens_at=opens_at,
+            closes_at=closes_at,
+            collection_duration_days=duration_days,
+            additional_collection_days=addl_days,
+            additional_collection_applied=False,
+            max_extension_count=max_ext_count,
+            extension_count=0,
+            max_extension_deadline=max_ext_deadline,
+            expected_delivery_hours=exp_deliv_hours,
+            instructions=instructions,
+            shop_price=max_tier_price,
+            tiers=tiers,
+            minimum_demand=min_qty,
+            maximum_demand=max_qty,
+            awarded_supplier_id=sup["_id"],
+            parent_offering_id=offering_id,
+            aggregation_group_id=offering_id,
+            is_area_instance=True,
+            created_at=now,
+            updated_at=now,
+        )
+        doc = pool_model.to_mongo()
+        try:
+            d.pools.insert_one(doc)
+        except DuplicateKeyError:
+            raise HTTPException(409, f"An active pool already exists for this product, brand, and village ({v_name})")
+        created_pool_ids.append(new_pid)
+        ledger.append(
+            d,
+            "supplier_pool_created",
+            {
+                "pool_id": new_pid,
+                "parent_offering_id": offering_id,
+                "supplier_id": _id_str(sup["_id"]),
+                "product_id": _id_str(master_pid),
+                "brand": brand,
+                "village": v_name,
+                "moq": min_qty,
+                "max_qty": max_qty,
+            },
+            related_pool_id=new_pid,
+        )
+        created_views.append(build_supplier_pool_view(d, d.pools.find_one({"_id": new_pid}) or doc))
+
+    d.pool_offerings.update_one(
+        {"_id": offering_id},
+        {"$set": {"area_pool_ids": created_pool_ids, "updated_at": now}},
     )
-    return build_supplier_pool_view(d, d.pools.find_one({"_id": new_pid}) or doc)
+    offering_out = _serialize(d.pool_offerings.find_one({"_id": offering_id}) or offering_doc)
+    return {"parent_offering": offering_out, "pools": created_views}
+
+
+def create_supplier_pool(
+    d: Database,
+    user: dict[str, Any],
+    payload: dict[str, Any],
+) -> dict[str, Any]:
+    """Create a supplier-controlled pool from an existing verified supplier product."""
+    res = create_supplier_pool_offering(d, user, payload)
+    return res["pools"][0]
 
 
 def build_supplier_pool_view(d: Database, p: dict[str, Any], *, include_orders: bool = False) -> dict[str, Any]:
@@ -362,6 +467,9 @@ def build_supplier_pool_view(d: Database, p: dict[str, Any], *, include_orders: 
         "cancellation_reason": p.get("cancellation_reason"),
         "instructions": p.get("instructions"),
         "extensions": p.get("extensions") or [],
+        "parent_offering_id": _id_str(p.get("parent_offering_id")),
+        "aggregation_group_id": _id_str(p.get("aggregation_group_id")),
+        "is_area_instance": bool(p.get("is_area_instance", False)),
         "created_at": p.get("created_at"),
     }
 
@@ -405,6 +513,71 @@ def list_supplier_pools(d: Database, user: dict[str, Any], *, state_filter: Opti
         query["state"] = {"$in": [sf, sf.lower()]}
     rows = list(d.pools.find(query).sort("created_at", -1))
     return [build_supplier_pool_view(d, p, include_orders=True) for p in rows]
+
+
+def group_pools_by_offering(d: Database, pools_list: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Group area pool instances by their parent offering for area-wise supplier dashboard view."""
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for p in pools_list:
+        oid = p.get("parent_offering_id")
+        if oid is None:
+            continue
+        grouped.setdefault(str(oid), []).append(p)
+
+    if not grouped:
+        return []
+
+    offering_ids = []
+    for k in grouped:
+        try:
+            offering_ids.append(auth.parse_entity_id(k))
+        except HTTPException:
+            offering_ids.append(k)
+    offering_docs = {str(o["_id"]): o for o in d.pool_offerings.find({"_id": {"$in": offering_ids}})}
+
+    out: list[dict[str, Any]] = []
+    for oid_str, area_pools in grouped.items():
+        off = offering_docs.get(oid_str) or {}
+        first = area_pools[0]
+        combined_qty = round(sum(float(a.get("total_qty", 0)) for a in area_pools), 2)
+        combined_hh = sum(int(a.get("households", 0)) for a in area_pools)
+        combined_orders = sum(int(a.get("order_count", 0)) for a in area_pools)
+        moq_reached_count = sum(1 for a in area_pools if a.get("moq_reached"))
+        out.append({
+            "parent_offering_id": oid_str,
+            "aggregation_group_id": _id_str(off.get("aggregation_group_id")) or first.get("aggregation_group_id") or oid_str,
+            "product": off.get("product_name") or first.get("product"),
+            "brand": off.get("brand") or first.get("brand"),
+            "unit": off.get("quantity_unit") or first.get("unit"),
+            "shop_price": off.get("shop_price") or first.get("shop_price"),
+            "minimum_quantity": off.get("minimum_demand") or first.get("minimum_quantity"),
+            "maximum_quantity": off.get("maximum_demand") or first.get("maximum_quantity"),
+            "target_villages": off.get("target_villages") or [a.get("village") for a in area_pools],
+            "area_count": len(area_pools),
+            "combined_qty": combined_qty,
+            "combined_households": combined_hh,
+            "combined_orders": combined_orders,
+            "moq_reached_count": moq_reached_count,
+            "created_at": off.get("created_at") or first.get("created_at"),
+            "areas": [
+                {
+                    "pool_id": a["id"],
+                    "village": a["village"],
+                    "total_qty": a["total_qty"],
+                    "minimum_quantity": a["minimum_quantity"],
+                    "households": a["households"],
+                    "order_count": a["order_count"],
+                    "progress_pct": a["progress_pct"],
+                    "moq_reached": a["moq_reached"],
+                    "state": a["state"],
+                    "delivery_stage": a.get("delivery_stage"),
+                    "closes_at": a.get("closes_at"),
+                    "current_unit_price": a.get("current_unit_price"),
+                }
+                for a in area_pools
+            ],
+        })
+    return out
 
 
 def evaluate_pool_target_reached(d: Database, pool_id: Any) -> Optional[dict[str, Any]]:

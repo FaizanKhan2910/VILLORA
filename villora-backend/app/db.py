@@ -183,13 +183,24 @@ def ensure_indexes(d: Database):
     d.pools.create_index([("product_id", ASCENDING), ("cluster_id", ASCENDING), ("state", ASCENDING)], name="product_cluster_state")
     d.pools.create_index([("supplier_id", ASCENDING), ("state", ASCENDING), ("created_at", DESCENDING)], name="supplier_state_created")
     d.pools.create_index([("state", ASCENDING), ("decision_deadline", ASCENDING)], name="state_decision_deadline")
+    d.pools.create_index([("parent_offering_id", ASCENDING)], name="pool_parent_offering")
+    d.pools.create_index([("aggregation_group_id", ASCENDING)], name="pool_aggregation_group")
+    try:
+        if "uniq_open_pool_product_brand_cluster" in d.pools.index_information():
+            d.pools.drop_index("uniq_open_pool_product_brand_cluster")
+    except OperationFailure:
+        pass
     d.pools.create_index(
-        [("product_id", ASCENDING), ("brand", ASCENDING), ("cluster_id", ASCENDING)],
+        [("product_id", ASCENDING), ("brand", ASCENDING), ("village", ASCENDING)],
         unique=True,
-        partialFilterExpression={"state": {"$in": ["open", "OPEN"]}, "cluster_id": {"$exists": True}},
-        name="uniq_open_pool_product_brand_cluster",
+        partialFilterExpression={"state": {"$in": ["open", "OPEN"]}},
+        name="uniq_open_pool_product_brand_village",
     )
     d.pools.create_index([("state", ASCENDING), ("closes_at", ASCENDING)], name="state_closes_at")
+
+    # --- Pool Offerings (Parent Offerings for Area-Based Pools) ---
+    d.pool_offerings.create_index([("supplier_id", ASCENDING), ("created_at", DESCENDING)], name="offering_supplier_created")
+    d.pool_offerings.create_index([("aggregation_group_id", ASCENDING)], name="offering_agg_group")
 
     # --- Wallets & Wallet Transactions ---
     d.wallets.create_index([("household_id", ASCENDING)], unique=True, name="uniq_wallet_household")
