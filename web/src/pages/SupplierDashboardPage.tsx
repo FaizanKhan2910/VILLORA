@@ -61,6 +61,7 @@ import {
 } from '../lib/supplierApi';
 import { SupplierPoolsTab } from '../components/supplier/SupplierPoolsTab';
 import { BrandLogo } from '../components/BrandLogo';
+import { HalliSantheLoader } from '../components/HalliSantheLoader';
 import { useRealtime } from '../hooks/useRealtime';
 import '../styles/villager.css';
 import '../styles/supplierPortal.css';
@@ -506,13 +507,7 @@ export function SupplierDashboardPage({ lang, onLangChange, onNavigate }: Suppli
   };
 
   if (loading) {
-    return (
-      <div className="sp-shell" data-theme={darkMode ? 'dark' : 'light'}>
-        <div style={{ margin: 'auto', padding: 48, textAlign: 'center', fontWeight: 600 }}>
-          Loading supplier dashboard...
-        </div>
-      </div>
-    );
+    return <HalliSantheLoader subtitle="LOADING SUPPLIER PORTAL" />;
   }
 
   const navGroups: Array<{

@@ -3,6 +3,7 @@ import { ArrowLeft, CheckCircle2, Layers } from 'lucide-react';
 import { LANGUAGE_OPTIONS, type AppLanguage } from '../data/i18n';
 import { BrandLogo } from '../components/BrandLogo';
 import { TopWalletPill } from '../components/wallet/TopWalletPill';
+import { HalliSantheLoader } from '../components/HalliSantheLoader';
 import {
   fetchCatalogProductDetail,
   matchBrandPool,
@@ -100,7 +101,7 @@ export function ProductDetailPage({
         {error && <div className="hs-alert hs-alert-error">{error}</div>}
 
         {loading ? (
-          <div className="hs-card">Loading product & brands...</div>
+          <HalliSantheLoader fullScreen={false} subtitle="LOADING PRODUCT & BRANDS" />
         ) : !detail ? (
           <div className="hs-card">Product not found.</div>
         ) : (

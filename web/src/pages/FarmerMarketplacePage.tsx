@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, MapPin, Search, ShoppingBag, Sprout, XCircle } from 'lucide-react';
 import { LANGUAGE_OPTIONS, type AppLanguage } from '../data/i18n';
 import { BrandLogo } from '../components/BrandLogo';
+import { HalliSantheLoader } from '../components/HalliSantheLoader';
 import {
   cancelBuyerFarmerOrder,
   fetchBuyerFarmerOrders,
@@ -255,7 +256,7 @@ export function FarmerMarketplacePage({ lang, onLangChange, onNavigate }: Farmer
             </div>
 
             {loading ? (
-              <div className="fm-empty-card">Loading farm produce...</div>
+              <HalliSantheLoader fullScreen={false} subtitle="LOADING FARM PRODUCE" />
             ) : items.length === 0 ? (
               <div className="fm-empty-card">No farm produce matches your filters right now.</div>
             ) : (

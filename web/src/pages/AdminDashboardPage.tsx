@@ -18,6 +18,7 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
+import { HalliSantheLoader } from '../components/HalliSantheLoader';
 import {
   fetchAdminAuditLogs,
   fetchAdminCatalogue,
@@ -234,7 +235,7 @@ export function AdminDashboardPage({ onNavigate }: AdminDashboardPageProps) {
           )}
 
           {loading && !overview && section === 'overview' ? (
-            <div className="admin-card">Loading platform overview...</div>
+            <HalliSantheLoader fullScreen={false} subtitle="LOADING PLATFORM OVERVIEW" />
           ) : (
             <>
               {section === 'overview' && overview && (

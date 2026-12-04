@@ -33,6 +33,7 @@ import {
 import { fetchWallet, type HouseholdWallet, type WalletTransaction } from '../lib/walletApi';
 import { HouseholdWalletTab } from '../components/wallet/HouseholdWalletTab';
 import { TopWalletPill } from '../components/wallet/TopWalletPill';
+import { HalliSantheLoader } from '../components/HalliSantheLoader';
 import { useRealtime } from '../hooks/useRealtime';
 import '../styles/villager.css';
 
@@ -149,13 +150,7 @@ export function VillagerDashboardPage({ lang, onLangChange, onNavigate, accessNo
   };
 
   if (loading) {
-    return (
-      <div className="hs-shell">
-        <div className="hs-container">
-          <div className="hs-card">Loading Halli Santhe...</div>
-        </div>
-      </div>
-    );
+    return <HalliSantheLoader subtitle="PREPARING YOUR HOUSEHOLD OVERVIEW" />;
   }
 
   if (!data) {
@@ -596,41 +591,11 @@ export function VillagerDashboardPage({ lang, onLangChange, onNavigate, accessNo
                           className="hs-btn hs-btn-primary hs-btn-sm"
                           onClick={async () => {
                             try {
-                              const inv = await api<{
-                                invoice_number: string;
-                                issued_at: string;
-                                order_id: string;
-                                pool_id: string;
-                                product_name: string;
-                                brand: string;
-                                unit: string;
-                                qty: number;
-                                shop_unit_price: number;
-                                final_unit_price: number;
-                                hold_amount: number;
-                                charged_amount: number;
-                                refunded_amount: number;
-                                savings_amount: number;
-                                payment_status: string;
-                                delivery_status: string;
-                                delivered_at: string | null;
-                                pickup_location: string | null;
-                                supplier_name: string;
-                                family_name: string;
-                                village_name: string;
-                              }>(`/api/orders/${o.id}/invoice`);
-                              const html = `<!doctype html><html><head><meta charset="utf-8"><title>${inv.invoice_number}</title><style>body{font-family:system-ui,sans-serif;max-width:680px;margin:32px auto;padding:24px;color:#1f2937}h1{margin:0;color:#14532d}table{width:100%;border-collapse:collapse;margin-top:20px}th,td{padding:10px;border-bottom:1px solid #e5e7eb;text-align:left}th{background:#f8fafc}.meta{display:flex;justify-content:space-between;margin-top:16px;font-size:14px;color:#4b5563}.total{font-size:18px;font-weight:700;color:#14532d}</style></head><body><h1>Halli Santhe — Tax &amp; Delivery Invoice</h1><div class="meta"><div><strong>Invoice:</strong> ${inv.invoice_number}<br><strong>Family:</strong> ${inv.family_name}<br><strong>Village:</strong> ${inv.village_name}</div><div><strong>Date:</strong> ${new Date(inv.issued_at).toLocaleString()}<br><strong>Supplier:</strong> ${inv.supplier_name}<br><strong>Payment:</strong> ${inv.payment_status}</div></div><table><thead><tr><th>Item</th><th>Qty</th><th>Shop Price</th><th>Pool Price</th><th>Paid</th></tr></thead><tbody><tr><td>${inv.product_name} (${inv.brand})</td><td>${inv.qty} ${inv.unit}</td><td>₹${inv.shop_unit_price}/${inv.unit}</td><td>₹${inv.final_unit_price}/${inv.unit}</td><td>₹${inv.charged_amount}</td></tr></tbody></table><p style="margin-top:16px"><strong>Wallet Hold:</strong> ₹${inv.hold_amount} &nbsp;|&nbsp; <strong>Refunded to Wallet:</strong> ₹${inv.refunded_amount} &nbsp;|&nbsp; <strong>Community Savings:</strong> ₹${inv.savings_amount}</p><p class="total">Total Paid: ₹${inv.charged_amount}</p></body></html>`;
-                              const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-                              const url = URL.createObjectURL(blob);
-                              const a = document.createElement('a');
-                              a.href = url;
-                              a.download = `${inv.invoice_number}.html`;
-                              document.body.appendChild(a);
-                              a.click();
-                              a.remove();
-                              URL.revokeObjectURL(url);
+                              const inv = await api<import('../lib/invoicePdf').OrderInvoiceData>(`/api/orders/${o.id}/invoice`);
+                              const { downloadInvoicePdf } = await import('../lib/invoicePdf');
+                              downloadInvoicePdf(inv);
                             } catch (err) {
-                              setError(err instanceof Error ? err.message : 'Failed to download invoice');
+                              setError(err instanceof Error ? err.message : 'Failed to download invoice PDF');
                             }
                           }}
                         >

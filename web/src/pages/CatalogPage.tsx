@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, MapPin, Search, ShoppingBag, Sprout } from 'luci
 import { LANGUAGE_OPTIONS, type AppLanguage } from '../data/i18n';
 import { BrandLogo } from '../components/BrandLogo';
 import { TopWalletPill } from '../components/wallet/TopWalletPill';
+import { HalliSantheLoader } from '../components/HalliSantheLoader';
 import {
   fetchCatalogCategories,
   fetchCatalogProducts,
@@ -276,7 +277,7 @@ export function CatalogPage({ lang, onLangChange, onNavigate }: CatalogPageProps
         )}
 
         {loading ? (
-          <div className="hs-card">{t.loading}</div>
+          <HalliSantheLoader fullScreen={false} subtitle={t.loading} />
         ) : products.length === 0 ? (
           <div className="hs-card">{t.empty}</div>
         ) : (

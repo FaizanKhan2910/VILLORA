@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { LANGUAGE_OPTIONS, type AppLanguage } from '../data/i18n';
 import { BrandLogo } from '../components/BrandLogo';
+import { HalliSantheLoader } from '../components/HalliSantheLoader';
 import {
   acceptFarmerOrder,
   createFarmerProduce,
@@ -455,7 +456,7 @@ export function FarmerDashboardPage({ lang, onLangChange, onNavigate }: FarmerDa
         )}
 
         {loading ? (
-          <div className="card" style={{ padding: 24 }}>Loading farmer dashboard...</div>
+          <HalliSantheLoader fullScreen={false} subtitle="LOADING FARMER DASHBOARD" />
         ) : (
           <>
             {tab === 'overview' && metrics && (
