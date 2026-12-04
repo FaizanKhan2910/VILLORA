@@ -95,6 +95,7 @@ class CreateSupplierPoolIn(BaseModel):
     brand: Optional[str] = None
     cluster_id: Optional[Any] = None
     village: Optional[str] = None
+    villages: Optional[list[str]] = None
     minimum_quantity: float = Field(..., gt=0)
     maximum_quantity: float = Field(..., gt=0)
     quantity_unit: Optional[str] = None
@@ -349,7 +350,9 @@ def list_my_supplier_pools(
     user: dict[str, Any] = Depends(auth.require_supplier),
     d: Database = Depends(db.get_db),
 ):
-    return {"pools": supplier_pools.list_supplier_pools(d, user, state_filter=state)}
+    pools_list = supplier_pools.list_supplier_pools(d, user, state_filter=state)
+    offerings = supplier_pools.group_pools_by_offering(d, pools_list)
+    return {"pools": pools_list, "offerings": offerings}
 
 
 @router.post("/supplier/pools")
@@ -358,7 +361,13 @@ def create_my_supplier_pool(
     user: dict[str, Any] = Depends(auth.require_supplier),
     d: Database = Depends(db.get_db),
 ):
-    return {"ok": True, "pool": supplier_pools.create_supplier_pool(d, user, body.model_dump())}
+    res = supplier_pools.create_supplier_pool_offering(d, user, body.model_dump())
+    return {
+        "ok": True,
+        "pool": res["pools"][0],
+        "pools": res["pools"],
+        "parent_offering": res["parent_offering"],
+    }
 
 
 @router.get("/supplier/pools/{pool_id}")

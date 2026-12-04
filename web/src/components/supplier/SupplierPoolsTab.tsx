@@ -76,7 +76,7 @@ export function SupplierPoolsTab({
   // Create pool form state
   const activeProducts = products.filter((p) => p.is_active && !p.out_of_stock);
   const [selectedSpId, setSelectedSpId] = useState<string>(activeProducts[0] ? String(activeProducts[0].id) : '');
-  const [village, setVillage] = useState('Chinnapura');
+  const [selectedVillages, setSelectedVillages] = useState<string[]>(['Chinnapura']);
   const [moq, setMoq] = useState('50');
   const [maxQty, setMaxQty] = useState('500');
   const [durationPreset, setDurationPreset] = useState<'3' | '7' | 'custom'>('3');
@@ -95,6 +95,15 @@ export function SupplierPoolsTab({
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
 
   const selectedProduct = products.find((p) => String(p.id) === selectedSpId) || activeProducts[0];
+  const availableVillages = Array.from(
+    new Set([...(selectedProduct?.serviceable_villages ?? []), ...VILLAGES].map((v) => v.trim()).filter(Boolean))
+  );
+
+  const toggleVillage = (v: string) => {
+    setSelectedVillages((prev) =>
+      prev.includes(v) ? prev.filter((item) => item !== v) : [...prev, v]
+    );
+  };
 
   const handleVerifyOtp = async (deliveryId: string | number) => {
     const key = String(deliveryId);
@@ -154,12 +163,18 @@ export function SupplierPoolsTab({
       return;
     }
 
+    if (selectedVillages.length === 0) {
+      onError('Select at least one target village/area.');
+      return;
+    }
+
     setBusy(true);
     try {
       const res = await createSupplierPool({
         supplier_product_id: sp.id,
         brand: sp.brand,
-        village,
+        village: selectedVillages[0],
+        villages: selectedVillages,
         minimum_quantity: minVal,
         maximum_quantity: maxVal,
         quantity_unit: sp.unit,
@@ -168,7 +183,16 @@ export function SupplierPoolsTab({
         expected_delivery_hours: delivHrs,
         instructions: instructions.trim() || undefined,
       });
-      onNotice(`Pool #${res.pool.id} created for ${res.pool.product} (${res.pool.village}).`);
+      const createdList = res.pools && res.pools.length > 0 ? res.pools : [res.pool];
+      if (createdList.length > 1) {
+        onNotice(
+          `Created ${createdList.length} independent area pools for ${res.pool.product}: ` +
+            createdList.map((cp) => `${cp.village} (#${cp.id})`).join(', ') +
+            '.'
+        );
+      } else {
+        onNotice(`Pool #${res.pool.id} created for ${res.pool.product} (${res.pool.village}).`);
+      }
       setShowCreate(false);
       setInstructions('');
       await onRefresh();
@@ -262,6 +286,18 @@ export function SupplierPoolsTab({
     return true;
   });
 
+  // Group area-based pools by parent_offering_id for the area-wise summary table
+  const offeringGroups = Array.from(
+    filteredPools.reduce((acc, p) => {
+      if (!p.parent_offering_id) return acc;
+      const key = String(p.parent_offering_id);
+      const list = acc.get(key) ?? [];
+      list.push(p);
+      acc.set(key, list);
+      return acc;
+    }, new Map<string, SupplierPool[]>())
+  );
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
@@ -318,13 +354,45 @@ export function SupplierPoolsTab({
               ))}
             </select>
           </div>
-          <div>
-            <label className="hs-label">Village / Cluster</label>
-            <select className="hs-input" value={village} onChange={(e) => setVillage(e.target.value)}>
-              {VILLAGES.map((v) => (
-                <option key={v} value={v}>{v}</option>
-              ))}
-            </select>
+          <div style={{ gridColumn: '1 / -1' }}>
+            <label className="hs-label">Target Villages / Areas (Select 1 or more)</label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
+              {availableVillages.map((v) => {
+                const checked = selectedVillages.includes(v);
+                return (
+                  <label
+                    key={v}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: '6px 10px',
+                      borderRadius: 8,
+                      border: `1px solid ${checked ? '#15803d' : '#cbd5e1'}`,
+                      background: checked ? '#dcfce7' : '#fff',
+                      color: checked ? '#166534' : '#334155',
+                      fontSize: '0.85rem',
+                      fontWeight: checked ? 600 : 400,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleVillage(v)}
+                    />
+                    <span>{v}</span>
+                  </label>
+                );
+              })}
+            </div>
+            <p className="hs-subtitle" style={{ margin: '6px 0 0', fontSize: '0.82rem' }}>
+              {selectedVillages.length === 0
+                ? 'Select at least one village to create an area pool.'
+                : selectedVillages.length === 1
+                  ? `1 area selected (${selectedVillages[0]}) — 1 pool instance will be created.`
+                  : `${selectedVillages.length} areas selected (${selectedVillages.join(', ')}) — ${selectedVillages.length} independent area pools will be created under one parent offering.`}
+            </p>
           </div>
           <div>
             <label className="hs-label">Minimum Required Qty (MOQ) ({selectedProduct?.unit || 'unit'})</label>
@@ -375,6 +443,79 @@ export function SupplierPoolsTab({
         </form>
       )}
 
+      {offeringGroups.length > 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {offeringGroups.map(([offeringId, areaPools]) => {
+            const head = areaPools[0];
+            const combinedQty = areaPools.reduce((sum, a) => sum + Number(a.total_qty || 0), 0);
+            const moqMetCount = areaPools.filter((a) => a.moq_reached).length;
+            return (
+              <div key={`offering-${offeringId}`} className="hs-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <div>
+                    <strong style={{ fontSize: '1rem' }}>
+                      {head.product} ({head.brand}) — Parent Offering #{offeringId}
+                    </strong>
+                    <p className="hs-subtitle" style={{ margin: '2px 0 0', fontSize: '0.84rem' }}>
+                      {areaPools.length} Area Instance(s) · {moqMetCount} MOQ Reached · Combined Demand: <strong>{combinedQty} {head.unit}</strong>
+                    </p>
+                  </div>
+                  <span className="hs-badge" style={{ background: '#f1f5f9', color: '#334155' }}>
+                    Area-Wise Breakdown
+                  </span>
+                </div>
+                <div style={{ overflowX: 'auto' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
+                    <thead>
+                      <tr style={{ textAlign: 'left', borderBottom: '1px solid #e2e8f0' }}>
+                        <th style={{ padding: '6px 8px' }}>Village / Area</th>
+                        <th style={{ padding: '6px 8px', textAlign: 'right' }}>Quantity</th>
+                        <th style={{ padding: '6px 8px', textAlign: 'right' }}>MOQ</th>
+                        <th style={{ padding: '6px 8px', textAlign: 'right' }}>Households</th>
+                        <th style={{ padding: '6px 8px' }}>Status</th>
+                        <th style={{ padding: '6px 8px', textAlign: 'right' }}>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {areaPools.map((ap) => {
+                        const apBadge = poolBadgeStyle(ap.state);
+                        return (
+                          <tr key={`area-row-${ap.id}`} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                            <td style={{ padding: '6px 8px', fontWeight: 600 }}>
+                              {ap.village} <span style={{ color: '#64748b', fontWeight: 400 }}>(#{ap.id})</span>
+                            </td>
+                            <td style={{ padding: '6px 8px', textAlign: 'right' }}>{ap.total_qty} {ap.unit}</td>
+                            <td style={{ padding: '6px 8px', textAlign: 'right' }}>{ap.minimum_quantity} {ap.unit}</td>
+                            <td style={{ padding: '6px 8px', textAlign: 'right' }}>{ap.households}</td>
+                            <td style={{ padding: '6px 8px' }}>
+                              <span className="hs-badge" style={{ background: apBadge.bg, color: apBadge.color }}>
+                                {ap.moq_reached && ap.state.toUpperCase() === 'TARGET_REACHED' ? 'MOQ REACHED' : ap.state.replace(/_/g, ' ')}
+                              </span>
+                            </td>
+                            <td style={{ padding: '6px 8px', textAlign: 'right' }}>
+                              <button
+                                type="button"
+                                className="hs-btn hs-btn-secondary hs-btn-sm"
+                                onClick={() => {
+                                  setExpandedPoolId(String(ap.id));
+                                  document.getElementById(`supplier-pool-${ap.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                }}
+                              >
+                                Manage
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {filteredPools.length === 0 ? (
         <div className="hs-card" style={{ textAlign: 'center', color: '#64748b' }}>
           No pools in this view yet. Create a pool from your catalogue products to start collecting household demand.
@@ -389,7 +530,7 @@ export function SupplierPoolsTab({
           const canDeliver = ['CONFIRMED', 'IN_DELIVERY'].includes(st);
 
           return (
-            <div key={String(p.id)} className="hs-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div key={String(p.id)} id={`supplier-pool-${p.id}`} className="hs-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>

@@ -1,6 +1,7 @@
 """Villager dashboard aggregation service (pools, orders, real savings, family, notifications)."""
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from typing import Any, Optional
 
@@ -34,22 +35,23 @@ def _pool_baskets_map(d: Database, pool_ids: list[Any]) -> dict[Any, tuple[float
 def list_villager_pools(d: Database, village_name: Optional[str] = None) -> list[dict[str, Any]]:
     query: dict[str, Any] = {}
     if village_name:
-        query["village"] = village_name
+        query["village"] = {"$regex": f"^{re.escape(village_name.strip())}$", "$options": "i"}
     pools = list(d.pools.find(query).sort("_id", 1))
-    if not pools and village_name:
-        pools = list(d.pools.find().sort("_id", 1))
     if not pools:
         return []
 
     pool_ids = [p["_id"] for p in pools]
     prod_ids = list({p["product_id"] for p in pools})
+    sup_ids = list({p["supplier_id"] for p in pools if p.get("supplier_id") is not None})
     baskets = _pool_baskets_map(d, pool_ids)
     prods = {pr["_id"]: pr for pr in d.products.find({"_id": {"$in": prod_ids}})}
+    sups = {s["_id"]: s for s in d.suppliers.find({"_id": {"$in": sup_ids}}, {"business_name": 1, "name": 1})} if sup_ids else {}
 
     items = []
     for p in pools:
         q, n, oc = baskets.get(p["_id"], (0.0, 0, 0))
         prod = prods.get(p["product_id"], {})
+        sup = sups.get(p.get("supplier_id"), {})
         tiers = p.get("tiers", [])
         cur_price = unit_price(tiers, q)
         nq, npz = next_tier(tiers, q)
@@ -61,6 +63,9 @@ def list_villager_pools(d: Database, village_name: Optional[str] = None) -> list
             "cluster_id": str(p["cluster_id"]) if isinstance(p.get("cluster_id"), ObjectId) else p.get("cluster_id"),
             "product_id": str(p["product_id"]) if isinstance(p["product_id"], ObjectId) else p["product_id"],
             "supplier_id": str(p["supplier_id"]) if isinstance(p.get("supplier_id"), ObjectId) else p.get("supplier_id"),
+            "supplier_name": sup.get("business_name") or sup.get("name"),
+            "parent_offering_id": str(p["parent_offering_id"]) if isinstance(p.get("parent_offering_id"), ObjectId) else p.get("parent_offering_id"),
+            "is_area_instance": bool(p.get("is_area_instance", False)),
             "product": prod.get("name_en") or prod.get("name"),
             "product_kn": prod.get("name_kn"),
             "brand": p.get("brand") or prod.get("brand") or "Standard",

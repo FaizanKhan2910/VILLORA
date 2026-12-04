@@ -347,7 +347,44 @@ export interface SupplierPool {
   supplier_decision_at?: string | null;
   cancellation_reason?: string | null;
   instructions?: string | null;
+  parent_offering_id?: string | number | null;
+  aggregation_group_id?: string | number | null;
+  is_area_instance?: boolean;
   orders?: SupplierPoolOrderSummary[];
+}
+
+export interface SupplierPoolOfferingArea {
+  pool_id: string | number;
+  village: string;
+  total_qty: number;
+  minimum_quantity: number;
+  households: number;
+  order_count: number;
+  progress_pct: number;
+  moq_reached: boolean;
+  state: string;
+  delivery_stage?: string | null;
+  closes_at?: string | null;
+  current_unit_price?: number;
+}
+
+export interface SupplierPoolOffering {
+  parent_offering_id: string | number;
+  aggregation_group_id?: string | number | null;
+  product: string;
+  brand: string;
+  unit: string;
+  shop_price: number;
+  minimum_quantity: number;
+  maximum_quantity?: number | null;
+  target_villages: string[];
+  area_count: number;
+  combined_qty: number;
+  combined_households: number;
+  combined_orders: number;
+  moq_reached_count: number;
+  created_at?: string | null;
+  areas: SupplierPoolOfferingArea[];
 }
 
 export interface CreateSupplierPoolInput {
@@ -355,6 +392,7 @@ export interface CreateSupplierPoolInput {
   brand?: string;
   cluster_id?: string | number;
   village?: string;
+  villages?: string[];
   minimum_quantity: number;
   maximum_quantity: number;
   quantity_unit?: string;
@@ -376,11 +414,11 @@ export interface SupplierCancellation {
 
 export async function fetchSupplierPools(state?: string) {
   const q = state && state !== 'ALL' ? `?state=${encodeURIComponent(state)}` : '';
-  return api<{ pools: SupplierPool[] }>(`/api/supplier/pools${q}`);
+  return api<{ pools: SupplierPool[]; offerings?: SupplierPoolOffering[] }>(`/api/supplier/pools${q}`);
 }
 
 export async function createSupplierPool(payload: CreateSupplierPoolInput) {
-  return api<{ ok: boolean; pool: SupplierPool }>('/api/supplier/pools', {
+  return api<{ ok: boolean; pool: SupplierPool; pools?: SupplierPool[]; parent_offering?: Record<string, unknown> }>('/api/supplier/pools', {
     method: 'POST',
     body: payload,
   });

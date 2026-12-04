@@ -36,7 +36,7 @@ from .identity import (
     VerificationAuditEntry,
     VillageDoc,
 )
-from .pool import OrderLineContract, OrderLineDoc, PoolContract, PoolDoc, PoolExtensionEntry
+from .pool import OrderLineContract, OrderLineDoc, PoolContract, PoolDoc, PoolExtensionEntry, PoolOfferingDoc
 from .settlement import (
     DeliveryDoc,
     LedgerEntryDoc,
