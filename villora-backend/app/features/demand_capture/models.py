@@ -38,9 +38,13 @@ class DemandExtractionResult(BaseModel):
 
     intent: str = Field(
         default="add",
-        description="One of: 'add', 'remove_item', 'clear_cart', 'confirm_order', 'chat'.",
+        description="One of: 'add', 'remove_item', 'clear_cart', 'confirm_order', 'cart_query', 'product_info', 'navigate', 'chat'.",
     )
     items: List[ExtractedDemandItem] = Field(default_factory=list)
+    navigate_to: Optional[str] = Field(
+        default=None,
+        description="Target app route when intent=='navigate' (e.g. '/dashboard', '/catalog', '/farmers-market', '/pool/1', '/supplier', '/verifier', '/admin', '/login', '/register', '/').",
+    )
     detected_language: str = Field(
         default="en",
         description="Primary language detected: 'kn', 'hi', or 'en'.",
@@ -97,11 +101,12 @@ class EnrichedMatch(BaseModel):
 
 class DemandCaptureResponse(BaseModel):
     source: str  # 'voice' | 'image' | 'text'
-    intent: str = "add"  # 'add' | 'remove_item' | 'clear_cart' | 'confirm_order' | 'chat'
+    intent: str = "add"  # 'add' | 'remove_item' | 'clear_cart' | 'confirm_order' | 'navigate' | 'chat'
     transcript_or_caption: str
     detected_language: str = "en"
     search_latency_ms: float
     reply_text: str = ""
+    navigate_to: Optional[str] = None
     extracted_items: List[ExtractedDemandItem] = Field(default_factory=list)
     remove_product_ids: List[str] = Field(default_factory=list)
     matches: List[EnrichedMatch] = Field(default_factory=list)

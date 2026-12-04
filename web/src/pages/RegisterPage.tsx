@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Home, Phone, Search, ShieldCheck, Store, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, Home, Search, ShieldCheck, Store, Users } from 'lucide-react';
 import { COPY, LANGUAGE_OPTIONS, type AppLanguage } from '../data/i18n';
+import { BrandLogo } from '../components/BrandLogo';
 import {
   consumePostAuthRedirect,
   createFamily,
@@ -139,7 +140,7 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
   }, [onNavigate]);
 
   useEffect(() => {
-    if (step === 'VILLAGE' && villages.length === 0) {
+    if ((step === 'VILLAGE' || step === 'SUPPLIER_BUSINESS') && villages.length === 0) {
       fetchVillages().then(setVillages).catch(() => {});
     }
   }, [step, villages.length]);
@@ -355,17 +356,20 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
     : ['LANG', 'MOBILE', 'PROFILE', 'VILLAGE', 'HOUSEHOLD', 'FAMILY', 'DONE'];
   const currentIdx = stepOrder.indexOf(step);
 
+  const isWideStep = step === 'LANG' || step === 'SUPPLIER_BUSINESS' || step === 'HOUSEHOLD' || step === 'FAMILY';
+
   return (
-    <div className="hs-shell">
-      <header className="hs-topbar">
-        <button type="button" className="hs-brand" onClick={() => onNavigate('/')}>
+    <div className="hs-auth-shell">
+      <header className="hs-auth-topbar">
+        <button type="button" className="hs-brand" style={{ color: '#fbf4e4' }} onClick={() => onNavigate('/')}>
           <ArrowLeft size={18} />
+          <BrandLogo size={30} />
           <span>{t.brandTitle}</span>
         </button>
         <div className="hs-topbar-actions">
           <select
             aria-label="Language"
-            className="hs-lang-select"
+            className="hs-auth-lang-pill"
             value={lang}
             onChange={(e) => onLangChange(e.target.value as AppLanguage)}
           >
@@ -378,20 +382,31 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
         </div>
       </header>
 
-      <main className="hs-container">
-        <div className="hs-progress" aria-label="Registration progress">
-          {stepOrder.map((s, idx) => (
-            <div key={s} className={`hs-progress-dot ${idx <= currentIdx ? 'active' : ''}`} />
-          ))}
-        </div>
+      <main className="hs-auth-main">
+        <div className={`hs-deck-stage ${isWideStep ? 'wide' : ''}`}>
+          <div className="hs-deck-back-1" aria-hidden="true" />
+          <div className="hs-deck-back-2" aria-hidden="true" />
 
-        {error && <div className="hs-alert hs-alert-error">{error}</div>}
-        {villageReqMsg && <div className="hs-alert hs-alert-info">{villageReqMsg}</div>}
+          <div key={step} className="hs-deck-card">
+            <div className="hs-deck-progress" aria-label="Registration progress">
+              {stepOrder.map((s, idx) => (
+                <div
+                  key={s}
+                  className={`hs-deck-pill ${idx < currentIdx ? 'done' : idx === currentIdx ? 'active' : ''}`}
+                />
+              ))}
+            </div>
+
+            {error && <div className="hs-alert hs-alert-error">{error}</div>}
+            {villageReqMsg && <div className="hs-alert hs-alert-info">{villageReqMsg}</div>}
 
         {step === 'LANG' && (
-          <section className="hs-card">
-            <h1 className="hs-title">{t.welcomeTitle}</h1>
-            <p className="hs-subtitle">{t.welcomeSubtitle}</p>
+          <section>
+            <div className="hs-deck-emblem">
+              <BrandLogo size={46} />
+            </div>
+            <h1 className="hs-deck-heading">{t.welcomeTitle}</h1>
+            <p className="hs-deck-sub">{t.welcomeSubtitle}</p>
             <p className="hs-label">{t.chooseLanguage}</p>
             <div className="hs-lang-grid">
               {LANGUAGE_OPTIONS.map((opt) => (
@@ -407,7 +422,7 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
               ))}
             </div>
             <p className="hs-label" style={{ marginTop: 14 }}>Choose Account Type</p>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: 16 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: 18 }}>
               <button
                 type="button"
                 className={`hs-lang-btn ${accountType === 'VILLAGER' ? 'selected' : ''}`}
@@ -415,7 +430,7 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
               >
                 <Users size={18} style={{ marginBottom: 4 }} />
                 <span>Regular User / Villager</span>
-                <small>Join village pools & buy</small>
+                <small>Join village pools &amp; buy</small>
               </button>
               <button
                 type="button"
@@ -424,7 +439,7 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
               >
                 <Store size={18} style={{ marginBottom: 4 }} />
                 <span>Supplier</span>
-                <small>List catalogue & fulfil</small>
+                <small>List catalogue &amp; fulfil</small>
               </button>
               <button
                 type="button"
@@ -433,16 +448,17 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
               >
                 <ShieldCheck size={18} style={{ marginBottom: 4 }} />
                 <span>SHG Leader</span>
-                <small>Verify families & suppliers</small>
+                <small>Verify families &amp; suppliers</small>
               </button>
             </div>
-            <button type="button" className="hs-btn hs-btn-primary" onClick={() => setStep('MOBILE')}>
-              {t.continueBtn}
+            <button type="button" className="hs-deck-cta" onClick={() => setStep('MOBILE')}>
+              <span>{t.continueBtn}</span>
+              <ArrowRight size={17} />
             </button>
             <div style={{ marginTop: 14, textAlign: 'center' }}>
               <button
                 type="button"
-                className="hs-btn hs-btn-secondary hs-btn-sm"
+                className="hs-deck-secondary-pill"
                 onClick={() => {
                   setMode('login');
                   setStep('MOBILE');
@@ -451,34 +467,46 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
                 {t.alreadyRegisteredLink}
               </button>
             </div>
+            <div className="hs-deck-trust">SHG Verified • Kolar District • Collective Pricing</div>
           </section>
         )}
 
         {step === 'MOBILE' && (
-          <section className="hs-card">
-            <h1 className="hs-title">
-              <Phone size={20} style={{ verticalAlign: 'middle', marginRight: 8 }} />
-              {mode === 'login' ? t.loginTitle : t.mobileTitle}
+          <section>
+            <div className="hs-deck-emblem">
+              <BrandLogo size={46} />
+            </div>
+            <h1 className="hs-deck-heading">
+              {mode === 'login' ? `Welcome back to ${t.brandTitle}` : t.mobileTitle}
             </h1>
+            <p className="hs-deck-sub">
+              {mode === 'login'
+                ? 'Sign in with your 10-digit mobile number to access your village collective'
+                : 'Enter your 10-digit mobile number to receive a verification OTP'}
+            </p>
             <div className="hs-field">
-              <label className="hs-label" htmlFor="hs-phone">{t.mobilePlaceholder}</label>
-              <input
-                id="hs-phone"
-                type="tel"
-                inputMode="numeric"
-                className="hs-input"
-                placeholder="9845012345"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-              />
+              <label className="hs-label" htmlFor="hs-phone" style={{ textAlign: 'center' }}>{t.mobilePlaceholder}</label>
+              <div className="hs-phone-pill-box">
+                <span className="hs-phone-prefix" aria-hidden="true">🇮🇳 +91</span>
+                <input
+                  id="hs-phone"
+                  type="tel"
+                  inputMode="numeric"
+                  className="hs-phone-pill-input"
+                  placeholder="98450 12345"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                />
+              </div>
             </div>
 
             {!otpSent ? (
-              <button type="button" className="hs-btn hs-btn-primary" disabled={busy || phone.length < 10} onClick={handleSendOtp}>
-                {t.sendOtp}
+              <button type="button" className="hs-deck-cta" disabled={busy || phone.length < 10} onClick={handleSendOtp}>
+                <span>{t.sendOtp}</span>
+                <ArrowRight size={17} />
               </button>
             ) : (
-              <>
+              <div className="hs-deck-animate-sub">
                 {simulatedOtp && (
                   <div className="hs-alert hs-alert-info">
                     {t.simulatedOtpNote} <strong>{simulatedOtp}</strong>
@@ -496,16 +524,17 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
                     onChange={(e) => setOtp(e.target.value)}
                   />
                 </div>
-                <button type="button" className="hs-btn hs-btn-primary" disabled={busy || otp.length < 4} onClick={handleVerifyOtp}>
-                  {t.verifyOtp}
+                <button type="button" className="hs-deck-cta" disabled={busy || otp.length < 4} onClick={handleVerifyOtp}>
+                  <span>{t.verifyOtp}</span>
+                  <ArrowRight size={17} />
                 </button>
-              </>
+              </div>
             )}
 
             <div style={{ marginTop: 14, textAlign: 'center' }}>
               <button
                 type="button"
-                className="hs-btn hs-btn-secondary hs-btn-sm"
+                className="hs-deck-secondary-pill"
                 onClick={() => {
                   const nextMode = mode === 'register' ? 'login' : 'register';
                   setMode(nextMode);
@@ -520,11 +549,12 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
                 {mode === 'register' ? t.alreadyRegisteredLink : t.newUserLink}
               </button>
             </div>
+            <div className="hs-deck-trust">SHG Verified • Kolar District • Collective Pricing</div>
           </section>
         )}
 
         {step === 'SUPPLIER_BUSINESS' && (
-          <section className="hs-card">
+          <section>
             <h1 className="hs-title">
               <Store size={20} style={{ verticalAlign: 'middle', marginRight: 8 }} />
               Supplier Business Registration
@@ -568,7 +598,33 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               <div className="hs-field">
                 <label className="hs-label" htmlFor="sup-vil">Village / Town *</label>
-                <input id="sup-vil" className="hs-input" value={supVillage} onChange={(e) => setSupVillage(e.target.value)} />
+                <select
+                  id="sup-vil"
+                  className="hs-select"
+                  value={supVillage}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setSupVillage(val);
+                    const match = villages.find((v) => v.name === val);
+                    if (match?.district) {
+                      setSupDistrict(match.district);
+                    }
+                  }}
+                >
+                  {(villages.length > 0
+                    ? villages.map((v) => v.name)
+                    : ['Chinnapura', 'Hosahalli', 'Kodigehalli']
+                  ).map((vName) => (
+                    <option key={vName} value={vName}>
+                      {vName}
+                    </option>
+                  ))}
+                  {supVillage &&
+                    !villages.some((v) => v.name === supVillage) &&
+                    !['Chinnapura', 'Hosahalli', 'Kodigehalli'].includes(supVillage) && (
+                      <option value={supVillage}>{supVillage}</option>
+                    )}
+                </select>
               </div>
               <div className="hs-field">
                 <label className="hs-label" htmlFor="sup-dist">District *</label>
@@ -603,7 +659,7 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
         )}
 
         {step === 'PROFILE' && (
-          <section className="hs-card">
+          <section>
             <h1 className="hs-title">{t.profileTitle}</h1>
             <div className="hs-field">
               <label className="hs-label" htmlFor="hs-name">{t.fullNameLabel}</label>
@@ -632,7 +688,7 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
         )}
 
         {step === 'VILLAGE' && (
-          <section className="hs-card">
+          <section>
             <h1 className="hs-title">{t.villageTitle}</h1>
             <div className="hs-field">
               <label className="hs-label" htmlFor="hs-village">{t.selectVillage}</label>
@@ -691,7 +747,7 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
         )}
 
         {step === 'HOUSEHOLD' && (
-          <section className="hs-card">
+          <section>
             <h1 className="hs-title">
               <Home size={20} style={{ verticalAlign: 'middle', marginRight: 8 }} />
               {t.householdTitle}
@@ -768,7 +824,7 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
         )}
 
         {step === 'FAMILY' && (
-          <section className="hs-card">
+          <section>
             <h1 className="hs-title">
               <Users size={20} style={{ verticalAlign: 'middle', marginRight: 8 }} />
               {t.familyTitle}
@@ -890,7 +946,7 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
         )}
 
         {step === 'DONE' && (
-          <section className="hs-card" style={{ textAlign: 'center' }}>
+          <section style={{ textAlign: 'center' }}>
             <CheckCircle2 size={44} color="#266b46" style={{ marginBottom: 10 }} />
             <h1 className="hs-title">{t.pendingBanner}</h1>
             {createdFamilyCode && (
@@ -905,14 +961,16 @@ export function RegisterPage({ initialMode, lang, onLangChange, onNavigate }: Re
             </p>
             <button
               type="button"
-              className="hs-btn hs-btn-primary"
+              className="hs-deck-cta"
               onClick={() => onNavigate(consumePostAuthRedirect('/dashboard'))}
             >
               <ShieldCheck size={18} />
-              {t.dashboardTitle}
+              <span>{t.dashboardTitle}</span>
             </button>
           </section>
         )}
+          </div>
+        </div>
       </main>
     </div>
   );

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Search, ShoppingBag } from 'lucide-react';
+import { ArrowLeft, ArrowRight, MapPin, Search, ShoppingBag, Sprout } from 'lucide-react';
 import { LANGUAGE_OPTIONS, type AppLanguage } from '../data/i18n';
+import { BrandLogo } from '../components/BrandLogo';
+import { TopWalletPill } from '../components/wallet/TopWalletPill';
 import {
   fetchCatalogCategories,
   fetchCatalogProducts,
@@ -14,6 +16,23 @@ interface CatalogPageProps {
   lang: AppLanguage;
   onLangChange: (lang: AppLanguage) => void;
   onNavigate: (to: string) => void;
+}
+
+const PRODUCT_SVG_MAP: Record<string, string> = {
+  'cooking-oil': '/products/cooking-oil.svg',
+  'sona-masoori-rice': '/products/rice.svg',
+  milk: '/products/milk.svg',
+  ragi: '/products/wheat.svg',
+  'bathing-soap': '/products/shampoo.svg',
+};
+
+function resolveProductThumb(productKey: string, category: string, images: string[]): string | null {
+  if (images && images.length > 0 && images[0]) return images[0];
+  if (PRODUCT_SVG_MAP[productKey]) return PRODUCT_SVG_MAP[productKey];
+  if (category === 'Cooking oil') return '/products/cooking-oil.svg';
+  if (category === 'Milk and dairy') return '/products/milk.svg';
+  if (category === 'Rice and grains') return '/products/rice.svg';
+  return null;
 }
 
 const CATEGORY_EMOJI: Record<string, string> = {
@@ -127,13 +146,44 @@ export function CatalogPage({ lang, onLangChange, onNavigate }: CatalogPageProps
   }, [loadCatalog, selectedCategory, searchQuery]);
 
   return (
-    <div className="hs-shell">
-      <header className="hs-topbar">
-        <button type="button" className="hs-brand" onClick={() => onNavigate('/dashboard')}>
-          <ArrowLeft size={18} />
-          <span>{t.backDashboard}</span>
-        </button>
-        <div className="hs-topbar-actions">
+    <div className="cat-shell">
+      <header className="cat-topbar">
+        <div className="cat-topbar-left">
+          <button type="button" className="hs-brand" style={{ color: '#fbf4e4' }} onClick={() => onNavigate('/dashboard')}>
+            <ArrowLeft size={18} />
+            <BrandLogo size={28} />
+            <span>{t.backDashboard}</span>
+          </button>
+          {villageName && (
+            <span className="cat-village-pill">
+              <MapPin size={12} />
+              <span>{villageName}</span>
+            </span>
+          )}
+        </div>
+
+        <div className="cat-search-bar">
+          <Search size={17} className="cat-search-icon" />
+          <input
+            type="search"
+            className="cat-search-input"
+            placeholder={t.searchPlaceholder}
+            aria-label={t.searchPlaceholder}
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+        </div>
+
+        <div className="cat-topbar-right">
+          <TopWalletPill onNavigate={onNavigate} variant="light" />
+          <button
+            type="button"
+            className="cat-farmers-nav-btn"
+            onClick={() => onNavigate('/farmers-market')}
+          >
+            <Sprout size={14} />
+            <span>Direct from Farmers</span>
+          </button>
           <select
             aria-label="Language"
             className="hs-lang-select"
@@ -149,59 +199,40 @@ export function CatalogPage({ lang, onLangChange, onNavigate }: CatalogPageProps
         </div>
       </header>
 
-      <main className="hs-container">
-        <section className="hs-card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <div>
-              <h1 className="hs-title">{t.title}</h1>
-              <p className="hs-subtitle" style={{ marginBottom: 0 }}>{t.subtitle}</p>
+      <main className="cat-container">
+        {/* Cinematic Golden-Hour Hero Banner */}
+        <section className="cat-hero">
+          <div>
+            <div className="cat-hero-eyebrow">
+              <MapPin size={12} />
+              <span>{villageName ? `${villageName} Village Collective` : 'Kolar Village Collective'}</span>
             </div>
-            {villageName && <span className="hs-badge hs-badge-verified">{villageName}</span>}
+            <h1 className="cat-hero-title">{t.title}</h1>
+            <p className="cat-hero-subtitle">{t.subtitle}</p>
+            <div className="cat-hero-stats">
+              <span className="cat-hero-stat">{products.length} Products</span>
+              <span className="cat-hero-stat">Separate Brand Pools</span>
+              <span className="cat-hero-stat gold">Collective Wholesale Savings</span>
+            </div>
           </div>
 
-          <div
-            style={{
-              marginTop: 12,
-              padding: '10px 14px',
-              borderRadius: 10,
-              background: '#f0fdf4',
-              border: '1px solid #bbf7d0',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: 10,
-            }}
-          >
-            <div>
-              <strong style={{ color: '#15803d' }}>Direct from Farmers</strong>
-              <div style={{ fontSize: 13, color: '#334155' }}>
-                Buy fresh harvest directly from local farmers — no pool minimum required.
-              </div>
-            </div>
+          <div className="cat-farmers-card">
+            <span className="cat-farmers-badge">
+              <Sprout size={13} />
+              <span>Direct from Farmers</span>
+            </span>
+            <h2 className="cat-farmers-title">Fresh Local Harvest</h2>
+            <p className="cat-farmers-desc">
+              Buy fresh harvest directly from local farmers — no pool minimum required.
+            </p>
             <button
               type="button"
-              className="hs-btn hs-btn-primary hs-btn-sm"
+              className="cat-farmers-cta"
               onClick={() => onNavigate('/farmers-market')}
             >
-              Browse Farm Produce
+              <span>Browse Farm Produce</span>
+              <ArrowRight size={15} />
             </button>
-          </div>
-
-          <div style={{ marginTop: 14, position: 'relative' }}>
-            <Search
-              size={18}
-              style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: '#6b5c4c' }}
-            />
-            <input
-              type="search"
-              className="hs-input"
-              style={{ paddingLeft: 38 }}
-              placeholder={t.searchPlaceholder}
-              aria-label={t.searchPlaceholder}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
           </div>
         </section>
 
@@ -252,35 +283,32 @@ export function CatalogPage({ lang, onLangChange, onNavigate }: CatalogPageProps
           <section className="hs-catalog-grid" aria-label="Catalog products">
             {products.map((prod) => {
               const displayName = lang === 'kn' && prod.name_kn ? prod.name_kn : prod.name_en;
+              const thumbSrc = resolveProductThumb(prod.product_key, prod.category, prod.images);
               const thumbEmoji = CATEGORY_EMOJI[prod.category] ?? '🧺';
               return (
                 <article key={prod.product_key} className="hs-product-card">
                   <div>
                     <div className="hs-product-thumb">
-                      {prod.images && prod.images.length > 0 ? (
-                        <img src={prod.images[0]} alt={displayName} />
+                      {thumbSrc ? (
+                        <img src={thumbSrc} alt={displayName} />
                       ) : (
                         <span aria-hidden="true">{thumbEmoji}</span>
                       )}
-                    </div>
-                    <div style={{ marginTop: 10 }}>
-                      <span className="hs-badge hs-badge-pending" style={{ fontSize: '0.72rem' }}>
-                        {prod.category}
-                      </span>
-                      <h2 className="hs-title" style={{ fontSize: '1.1rem', marginTop: 6, marginBottom: 4 }}>
-                        {displayName}
-                      </h2>
-                      <div style={{ fontSize: '0.88rem', color: '#52473a' }}>
-                        {t.startingAt}: <strong>₹{prod.starting_price}/{prod.unit}</strong>
-                      </div>
                       {prod.active_pools_count > 0 && (
-                        <div style={{ fontSize: '0.82rem', color: '#266b46', marginTop: 2, fontWeight: 600 }}>
+                        <span className="cat-pool-pill">
                           {prod.active_pools_count} {t.activePools}
-                        </div>
+                        </span>
                       )}
                     </div>
+                    <div style={{ marginTop: 12 }}>
+                      <span className="cat-card-category">{prod.category}</span>
+                      <h2 className="cat-card-title">{displayName}</h2>
+                      <div className="cat-card-price">
+                        {t.startingAt}: <strong>₹{prod.starting_price}/{prod.unit}</strong>
+                      </div>
+                    </div>
 
-                    <div className="hs-brand-chips" style={{ marginTop: 10 }}>
+                    <div className="hs-brand-chips">
                       {prod.brands.map((b) => (
                         <span key={String(b.product_id)} className="hs-brand-chip">
                           {b.brand} · ₹{b.shop_price}
@@ -291,8 +319,7 @@ export function CatalogPage({ lang, onLangChange, onNavigate }: CatalogPageProps
 
                   <button
                     type="button"
-                    className="hs-btn hs-btn-primary"
-                    style={{ width: '100%' }}
+                    className="cat-select-btn"
                     onClick={() => onNavigate(`/catalog/${encodeURIComponent(prod.product_key)}`)}
                   >
                     <ShoppingBag size={16} />

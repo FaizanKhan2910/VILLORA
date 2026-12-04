@@ -27,7 +27,8 @@ import {
   pingPoolPresence,
   type MyPoolOrderResponse,
 } from '../lib/catalogApi';
-import { hasAuthToken } from '../lib/onboardingApi';
+import { getAuthUser, hasAuthToken } from '../lib/onboardingApi';
+import { getUserRoleCategory } from '../components/DashboardSwitcher';
 import { fetchWallet, type HouseholdWallet } from '../lib/walletApi';
 import { useRealtime } from '../hooks/useRealtime';
 import '../styles/pool.css';
@@ -118,6 +119,7 @@ export function PoolPage({
 
   useEffect(() => {
     if (!isLiveBackendActive || !hasAuthToken()) return;
+    if (getUserRoleCategory(getAuthUser()) !== 'member') return;
     fetchWallet()
       .then((res) => setHouseholdWallet(res.wallet))
       .catch(() => {

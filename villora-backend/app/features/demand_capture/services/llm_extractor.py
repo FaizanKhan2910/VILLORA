@@ -40,9 +40,53 @@ def _detect_lang_from_text(text: str) -> str:
     return "en"
 
 
+_NAV_ACTION_PHRASES = (
+    "take me", "go to", "open ", "show me", "navigate", "bring me", "switch to",
+    "le chalo", "leja", "kholo", "dikhao", "जाओ", "ले चलो", "खोलो", "दिखाओ",
+    "ಕರೆದುಕೊಂಡು ಹೋಗು", "ಹೋಗು", "ತೆಗೆದು ತೋರಿಸು", "ತೋರಿಸು",
+)
+
+_NAV_ROUTE_RULES: list[tuple[tuple[str, ...], str]] = [
+    (("farmer market", "farmers market", "farmer produce", "direct market", "mandi", "ರೈತ ಮಾರುಕಟ್ಟೆ", "किसान बाजार"), "/farmers-market"),
+    (("farmer dashboard", "farmer portal"), "/farmer"),
+    (("supplier", "wholesaler", "ಪೂರೈಕೆದಾರ", "सप्लायर"), "/supplier"),
+    (("verifier", "shg", "captain", "leader", "ಕ್ಯಾಪ್ಟನ್", "लीडर"), "/verifier"),
+    (("admin", "ಅಡ್ಮಿನ್", "एडमिन"), "/admin"),
+    (("catalog", "catalogue", "products", "shop", "store", "market", "items", "ಕ್ಯಾಟಲಾಗ್", "ವಸ್ತುಗಳು", "अंगडी", "बाजार", "सामान"), "/catalog"),
+    (("dashboard", "wallet", "savings", "my orders", "orders", "family", "cart", "guard", "card", "ಟೋಕ್ರಿ", "ಕಾರ್ಟ್", "ಡ್ಯಾಶ್", "वॉलेट", "टोकरी", "ऑर्डर"), "/dashboard"),
+    (("pool", "ಗುಂಪು", "पूल"), "/pool/1"),
+    (("register", "sign up", "signup", "ನೋಂದಣಿ", "रजिस्टर"), "/register"),
+    (("login", "sign in", "signin", "ಲಾಗಿನ್", "लॉगिन"), "/login"),
+    (("home", "3d", "map", "village", "ಮನೆ", "ನಕ್ಷೆ", "होम", "गाँव"), "/"),
+]
+
+
+def _detect_navigation_route(text: str) -> Optional[str]:
+    """Detect explicit navigation commands (including common STT mishearings like 'guard'/'card' for 'cart')."""
+    lower = text.strip().lower()
+    if not lower:
+        return None
+    has_nav_verb = any(p in lower for p in _NAV_ACTION_PHRASES)
+    # Also allow short direct destination utterances like "catalog", "dashboard", "my orders"
+    is_short_dest = len(lower.split()) <= 3
+    if not (has_nav_verb or is_short_dest):
+        return None
+    # Do not hijack "what is in my cart" or "add to cart"
+    if any(k in lower for k in ("what is in", "in my cart", "add to", "remove", "clear", "confirm")):
+        return None
+    for keywords, route in _NAV_ROUTE_RULES:
+        if any(kw in lower for kw in keywords):
+            return route
+    return None
+
+
 def _fallback_parse(text: str) -> DemandExtractionResult:
     """Deterministic local parser used when GROQ_API_KEY is not set or as a safety net."""
     lang = _detect_lang_from_text(text)
+
+    nav_route = _detect_navigation_route(text)
+    if nav_route:
+        return DemandExtractionResult(intent="navigate", items=[], navigate_to=nav_route, detected_language=lang)
 
     lower = text.strip().lower()
     if any(k in lower for k in ["remove everything", "clear cart", "clear all", "delete all", "cancel all", "सब हटा", "ಎಲ್ಲಾ ತೆಗೆ"]):
@@ -127,6 +171,16 @@ def extract_demand_query(
     if not raw_text.strip():
         return DemandExtractionResult(items=[], detected_language="en")
 
+    # Fast-path deterministic navigation so voice commands like "take me to cart/catalog/dashboard" always execute
+    nav_route = _detect_navigation_route(raw_text)
+    if nav_route:
+        return DemandExtractionResult(
+            intent="navigate",
+            items=[],
+            navigate_to=nav_route,
+            detected_language=_detect_lang_from_text(raw_text),
+        )
+
     if not settings.groq_api_key:
         return _fallback_parse(raw_text)
 
@@ -159,6 +213,7 @@ def extract_demand_query(
         "- 'confirm_order': if the user says to place/confirm the order (e.g. 'order them', 'place order', 'confirm', 'ಆರ್ಡರ್ ಮಾಡಿ', 'ऑर्डर करो'). Return items=[].\n"
         "- 'clear_cart': if the user says to remove everything / clear the cart (e.g. 'remove everything', 'clear cart', 'cancel all'). Return items=[].\n"
         "- 'remove_item': if the user says to remove/delete specific product(s) from the cart (e.g. 'remove sunflower oil'). Extract those product(s) in items.\n"
+        "- 'navigate': if the user asks to go to, open, or be taken to a screen/page (e.g. 'take me to catalog', 'open my dashboard', 'go to wallet', 'show farmers market', 'take me to the cart/guard', 'go home'). Set navigate_to to one of: '/catalog', '/dashboard', '/farmers-market', '/pool/1', '/supplier', '/verifier', '/admin', '/login', '/register', '/'. Return items=[].\n"
         "- 'chat': if the user asks any general question, how-to (e.g. 'how do I login?', 'how does group buying work?'), greeting, filler, or thanks with NO specific product to add or remove. Return items=[].\n"
         "- 'add': if the user is requesting, searching, or adding product(s) (including contextual 'isse cart mein daal do' or 'do kilo add kar do'). Extract every requested product, its brand (set brand=null if not mentioned or visible), "
         "numeric quantity (set quantity=1.0 and quantity_specified=false if the user did NOT mention a quantity), and unit.\n"
@@ -243,6 +298,13 @@ def build_voice_reply(
         if lang == "hi":
             return "आपका ऑर्डर पक्का किया जा रहा है।"
         return "Placing your order now."
+
+    if intent == "navigate":
+        if lang == "kn":
+            return "ಈಗ ಅಲ್ಲಿಗೆ ಕರೆದೊಯ್ಯುತ್ತಿದ್ದೇನೆ."
+        if lang == "hi":
+            return "अभी आपको वहाँ ले जा रहा हूँ।"
+        return "Taking you there now."
 
     if intent == "clear_cart":
         if lang == "kn":

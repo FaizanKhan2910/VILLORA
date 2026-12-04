@@ -165,6 +165,7 @@ def _run_extraction_and_search(
         detected_language=lang_for_reply,
         search_latency_ms=round(total_latency_ms, 2),
         reply_text=reply_text,
+        navigate_to=extracted.navigate_to,
         extracted_items=extracted.items if extracted.intent == "add" else [],
         remove_product_ids=remove_ids,
         matches=all_matches if extracted.intent in {"add", "product_info"} else [],
