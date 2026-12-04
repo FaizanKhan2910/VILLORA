@@ -101,7 +101,7 @@ export function ProductDetailPage({
         {error && <div className="hs-alert hs-alert-error">{error}</div>}
 
         {loading ? (
-          <HalliSantheLoader fullScreen={false} subtitle="LOADING PRODUCT & BRANDS" />
+          <HalliSantheLoader subtitle="LOADING PRODUCT & BRANDS" />
         ) : !detail ? (
           <div className="hs-card">Product not found.</div>
         ) : (

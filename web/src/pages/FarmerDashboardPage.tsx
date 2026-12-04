@@ -456,7 +456,7 @@ export function FarmerDashboardPage({ lang, onLangChange, onNavigate }: FarmerDa
         )}
 
         {loading ? (
-          <HalliSantheLoader fullScreen={false} subtitle="LOADING FARMER DASHBOARD" />
+          <HalliSantheLoader subtitle="LOADING FARMER DASHBOARD" />
         ) : (
           <>
             {tab === 'overview' && metrics && (

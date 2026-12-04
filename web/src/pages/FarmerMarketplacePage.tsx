@@ -256,7 +256,7 @@ export function FarmerMarketplacePage({ lang, onLangChange, onNavigate }: Farmer
             </div>
 
             {loading ? (
-              <HalliSantheLoader fullScreen={false} subtitle="LOADING FARM PRODUCE" />
+              <HalliSantheLoader subtitle="LOADING FARM PRODUCE" />
             ) : items.length === 0 ? (
               <div className="fm-empty-card">No farm produce matches your filters right now.</div>
             ) : (

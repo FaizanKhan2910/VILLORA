@@ -235,7 +235,7 @@ export function AdminDashboardPage({ onNavigate }: AdminDashboardPageProps) {
           )}
 
           {loading && !overview && section === 'overview' ? (
-            <HalliSantheLoader fullScreen={false} subtitle="LOADING PLATFORM OVERVIEW" />
+            <HalliSantheLoader subtitle="LOADING PLATFORM OVERVIEW" />
           ) : (
             <>
               {section === 'overview' && overview && (

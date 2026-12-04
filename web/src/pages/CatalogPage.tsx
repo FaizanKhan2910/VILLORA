@@ -277,7 +277,7 @@ export function CatalogPage({ lang, onLangChange, onNavigate }: CatalogPageProps
         )}
 
         {loading ? (
-          <HalliSantheLoader fullScreen={false} subtitle={t.loading} />
+          <HalliSantheLoader subtitle={t.loading} />
         ) : products.length === 0 ? (
           <div className="hs-card">{t.empty}</div>
         ) : (
