@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CalendarClock,
@@ -6,9 +6,11 @@ import {
   ChevronDown,
   ChevronUp,
   Plus,
+  Search,
   Truck,
   XCircle,
 } from 'lucide-react';
+import { fetchVillages, type VillageRecord } from '../../lib/onboardingApi';
 import {
   cancelSupplierPool,
   confirmSupplierPool,
@@ -33,7 +35,8 @@ interface SupplierPoolsTabProps {
 
 type PoolFilter = 'ALL' | 'ACTIVE' | 'AWAITING_SUPPLIER' | 'DELIVERY' | 'HISTORY';
 
-const VILLAGES = ['Chinnapura', 'Hosahalli', 'Kalluru', 'Bettadahalli', 'Naganahalli'];
+const DEFAULT_VILLAGES = ['Chinnapura', 'Hosahalli', 'Kodigehalli', 'Kalluru', 'Bettadahalli', 'Naganahalli'];
+const MAX_VISIBLE_VILLAGES = 200;
 
 function poolBadgeStyle(state: string): { bg: string; color: string } {
   switch (state.toUpperCase()) {
@@ -77,6 +80,9 @@ export function SupplierPoolsTab({
   const activeProducts = products.filter((p) => p.is_active && !p.out_of_stock);
   const [selectedSpId, setSelectedSpId] = useState<string>(activeProducts[0] ? String(activeProducts[0].id) : '');
   const [selectedVillages, setSelectedVillages] = useState<string[]>(['Chinnapura']);
+  const [dbVillages, setDbVillages] = useState<VillageRecord[]>([]);
+  const [villagesLoading, setVillagesLoading] = useState(false);
+  const [villageQuery, setVillageQuery] = useState('');
   const [moq, setMoq] = useState('50');
   const [maxQty, setMaxQty] = useState('500');
   const [durationPreset, setDurationPreset] = useState<'3' | '7' | 'custom'>('3');
@@ -95,9 +101,64 @@ export function SupplierPoolsTab({
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
 
   const selectedProduct = products.find((p) => String(p.id) === selectedSpId) || activeProducts[0];
-  const availableVillages = Array.from(
-    new Set([...(selectedProduct?.serviceable_villages ?? []), ...VILLAGES].map((v) => v.trim()).filter(Boolean))
-  );
+
+  useEffect(() => {
+    let active = true;
+    setVillagesLoading(true);
+    fetchVillages()
+      .then((rows) => {
+        if (active && Array.isArray(rows)) {
+          setDbVillages(rows);
+        }
+      })
+      .catch(() => {
+        // Fallback to DEFAULT_VILLAGES when /api/villages is unavailable
+      })
+      .finally(() => {
+        if (active) setVillagesLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const availableVillages = useMemo(() => {
+    const byKey = new Map<string, { name: string; taluk?: string | null; pincode?: string | null }>();
+    const addName = (raw: string, taluk?: string | null, pincode?: string | null) => {
+      const name = raw.trim();
+      if (!name) return;
+      const key = name.toLowerCase();
+      if (!byKey.has(key)) {
+        byKey.set(key, { name, taluk, pincode });
+      }
+    };
+    for (const v of selectedProduct?.serviceable_villages ?? []) {
+      addName(v);
+    }
+    if (dbVillages.length > 0) {
+      for (const v of dbVillages) {
+        addName(v.name, v.taluk, v.pincode);
+      }
+    } else {
+      for (const v of DEFAULT_VILLAGES) {
+        addName(v);
+      }
+    }
+    return Array.from(byKey.values());
+  }, [selectedProduct, dbVillages]);
+
+  const filteredVillages = useMemo(() => {
+    const needle = villageQuery.trim().toLowerCase();
+    if (!needle) return availableVillages;
+    return availableVillages.filter(
+      (v) =>
+        v.name.toLowerCase().includes(needle) ||
+        (v.taluk && v.taluk.toLowerCase().includes(needle)) ||
+        (v.pincode && v.pincode.toLowerCase().includes(needle))
+    );
+  }, [availableVillages, villageQuery]);
+
+  const visibleVillages = filteredVillages.slice(0, MAX_VISIBLE_VILLAGES);
 
   const toggleVillage = (v: string) => {
     setSelectedVillages((prev) =>
@@ -355,43 +416,148 @@ export function SupplierPoolsTab({
             </select>
           </div>
           <div style={{ gridColumn: '1 / -1' }}>
-            <label className="hs-label">Target Villages / Areas (Select 1 or more)</label>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
-              {availableVillages.map((v) => {
-                const checked = selectedVillages.includes(v);
-                return (
-                  <label
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <label className="hs-label" style={{ margin: 0 }}>
+                Target Villages / Areas (Select 1 or more — {availableVillages.length.toLocaleString()} available)
+              </label>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="hs-btn hs-btn--secondary"
+                  style={{ padding: '4px 10px', fontSize: '0.78rem' }}
+                  onClick={() => {
+                    const names = visibleVillages.map((v) => v.name);
+                    setSelectedVillages((prev) => Array.from(new Set([...prev, ...names])));
+                  }}
+                  disabled={visibleVillages.length === 0}
+                >
+                  Select shown ({visibleVillages.length})
+                </button>
+                <button
+                  type="button"
+                  className="hs-btn hs-btn--secondary"
+                  style={{ padding: '4px 10px', fontSize: '0.78rem' }}
+                  onClick={() => setSelectedVillages([])}
+                  disabled={selectedVillages.length === 0}
+                >
+                  Clear ({selectedVillages.length})
+                </button>
+              </div>
+            </div>
+
+            <div style={{ position: 'relative', marginTop: 8 }}>
+              <Search
+                size={15}
+                style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#64748b' }}
+              />
+              <input
+                type="text"
+                className="hs-input"
+                placeholder={villagesLoading ? 'Loading villages...' : 'Search villages by name, taluk, or pincode...'}
+                value={villageQuery}
+                onChange={(e) => setVillageQuery(e.target.value)}
+                style={{ paddingLeft: 32 }}
+              />
+            </div>
+
+            {selectedVillages.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                {selectedVillages.slice(0, 12).map((v) => (
+                  <button
                     key={v}
+                    type="button"
+                    onClick={() => toggleVillage(v)}
+                    title="Click to remove"
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: 6,
-                      padding: '6px 10px',
-                      borderRadius: 8,
-                      border: `1px solid ${checked ? '#15803d' : '#cbd5e1'}`,
-                      background: checked ? '#dcfce7' : '#fff',
-                      color: checked ? '#166534' : '#334155',
-                      fontSize: '0.85rem',
-                      fontWeight: checked ? 600 : 400,
+                      gap: 4,
+                      padding: '3px 9px',
+                      borderRadius: 999,
+                      border: '1px solid #15803d',
+                      background: '#dcfce7',
+                      color: '#166534',
+                      fontSize: '0.78rem',
+                      fontWeight: 600,
                       cursor: 'pointer',
                     }}
                   >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => toggleVillage(v)}
-                    />
                     <span>{v}</span>
-                  </label>
-                );
-              })}
+                    <span aria-hidden="true">×</span>
+                  </button>
+                ))}
+                {selectedVillages.length > 12 && (
+                  <span style={{ fontSize: '0.78rem', color: '#475569', alignSelf: 'center' }}>
+                    +{selectedVillages.length - 12} more selected
+                  </span>
+                )}
+              </div>
+            )}
+
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: 8,
+                marginTop: 8,
+                maxHeight: 210,
+                overflowY: 'auto',
+                padding: 8,
+                borderRadius: 8,
+                border: '1px solid #e2e8f0',
+                background: '#f8fafc',
+              }}
+            >
+              {visibleVillages.length === 0 ? (
+                <span className="hs-subtitle" style={{ fontSize: '0.84rem' }}>
+                  No villages match &ldquo;{villageQuery}&rdquo;.
+                </span>
+              ) : (
+                visibleVillages.map((v) => {
+                  const checked = selectedVillages.includes(v.name);
+                  const meta = [v.taluk, v.pincode].filter(Boolean).join(' • ');
+                  return (
+                    <label
+                      key={v.name}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        padding: '6px 10px',
+                        borderRadius: 8,
+                        border: `1px solid ${checked ? '#15803d' : '#cbd5e1'}`,
+                        background: checked ? '#dcfce7' : '#fff',
+                        color: checked ? '#166534' : '#334155',
+                        fontSize: '0.84rem',
+                        fontWeight: checked ? 600 : 400,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleVillage(v.name)}
+                      />
+                      <span>{v.name}</span>
+                      {meta && (
+                        <span style={{ fontSize: '0.74rem', color: checked ? '#15803d' : '#64748b' }}>
+                          ({meta})
+                        </span>
+                      )}
+                    </label>
+                  );
+                })
+              )}
             </div>
             <p className="hs-subtitle" style={{ margin: '6px 0 0', fontSize: '0.82rem' }}>
+              {filteredVillages.length > visibleVillages.length
+                ? `Showing ${visibleVillages.length} of ${filteredVillages.length.toLocaleString()} matching villages — type above to narrow results. `
+                : ''}
               {selectedVillages.length === 0
                 ? 'Select at least one village to create an area pool.'
                 : selectedVillages.length === 1
                   ? `1 area selected (${selectedVillages[0]}) — 1 pool instance will be created.`
-                  : `${selectedVillages.length} areas selected (${selectedVillages.join(', ')}) — ${selectedVillages.length} independent area pools will be created under one parent offering.`}
+                  : `${selectedVillages.length} areas selected — ${selectedVillages.length} independent area pools will be created under one parent offering.`}
             </p>
           </div>
           <div>
