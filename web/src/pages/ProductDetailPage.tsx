@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Layers } from 'lucide-react';
 import { LANGUAGE_OPTIONS, type AppLanguage } from '../data/i18n';
+import { BrandLogo } from '../components/BrandLogo';
+import { TopWalletPill } from '../components/wallet/TopWalletPill';
 import {
   fetchCatalogProductDetail,
   matchBrandPool,
@@ -74,9 +76,11 @@ export function ProductDetailPage({
       <header className="hs-topbar">
         <button type="button" className="hs-brand" onClick={() => onNavigate('/catalog')}>
           <ArrowLeft size={18} />
+          <BrandLogo size={26} />
           <span>Catalog</span>
         </button>
         <div className="hs-topbar-actions">
+          <TopWalletPill onNavigate={onNavigate} variant="light" />
           <select
             aria-label="Language"
             className="hs-lang-select"

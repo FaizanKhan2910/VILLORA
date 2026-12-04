@@ -56,6 +56,7 @@ export type BabajiIntent =
   | 'confirm_order'
   | 'cart_query'
   | 'product_info'
+  | 'navigate'
   | 'chat';
 
 export interface BabajiDemandResponse {
@@ -65,6 +66,7 @@ export interface BabajiDemandResponse {
   detected_language: BabajiLanguage;
   search_latency_ms: number;
   reply_text: string;
+  navigate_to?: string | null;
   remove_product_ids: string[];
   matches: BabajiEnrichedMatch[];
   unmatched_queries: string[];

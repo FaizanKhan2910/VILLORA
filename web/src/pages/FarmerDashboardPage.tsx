@@ -21,6 +21,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { LANGUAGE_OPTIONS, type AppLanguage } from '../data/i18n';
+import { BrandLogo } from '../components/BrandLogo';
 import {
   acceptFarmerOrder,
   createFarmerProduce,
@@ -340,7 +341,7 @@ export function FarmerDashboardPage({ lang, onLangChange, onNavigate }: FarmerDa
             <span>Home</span>
           </button>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Sprout size={20} color="#15803d" />
+            <BrandLogo size={34} />
             <div>
               <strong style={{ fontSize: 16 }}>Halli Santhe — Farmer Portal</strong>
               <div style={{ fontSize: 12, color: '#64748b' }}>

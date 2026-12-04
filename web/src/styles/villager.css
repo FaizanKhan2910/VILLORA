@@ -1065,3 +1065,308 @@
     display: none;
   }
 }
+
+/* ============================================================
+   Premium Card-Stack Auth & Registration Redesign
+   ============================================================ */
+.hs-auth-shell {
+  min-height: 100dvh;
+  height: 100dvh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(circle at 42% 48%, rgba(38, 107, 70, 0.11) 0%, transparent 48%),
+    radial-gradient(circle at 60% 54%, rgba(201, 151, 59, 0.16) 0%, transparent 46%),
+    #f7f5ee;
+  color: #16291f;
+  font-family: var(--font-body, system-ui, -apple-system, sans-serif);
+}
+
+.hs-auth-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: #132a1e;
+  color: #fbf4e4;
+  padding: 12px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1.5px solid rgba(212, 162, 76, 0.72);
+}
+
+.hs-auth-lang-pill {
+  background: rgba(255, 255, 255, 0.06);
+  color: #fbf4e4;
+  border: 1px solid rgba(212, 162, 76, 0.48);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+}
+
+.hs-auth-lang-pill option {
+  background: #132a1e;
+  color: #fbf4e4;
+}
+
+.hs-auth-main {
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 28px 18px 110px;
+}
+
+.hs-deck-stage {
+  position: relative;
+  width: 100%;
+  max-width: 500px;
+  margin: auto 0;
+}
+
+.hs-deck-stage.wide {
+  max-width: 600px;
+}
+
+/* Layered backing cards for tactile card-deck depth */
+.hs-deck-back-1,
+.hs-deck-back-2 {
+  position: absolute;
+  inset: 0;
+  border-radius: 22px;
+  background: #f5efe0;
+  border: 1px solid rgba(201, 151, 59, 0.3);
+  pointer-events: none;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hs-deck-back-1 {
+  transform: rotate(-2.1deg) translate(-6px, 4px);
+  box-shadow: 0 12px 30px rgba(19, 42, 30, 0.07);
+}
+
+.hs-deck-back-2 {
+  transform: rotate(1.9deg) translate(6px, 6px);
+  box-shadow: 0 12px 30px rgba(19, 42, 30, 0.06);
+}
+
+.hs-deck-stage:hover .hs-deck-back-1 {
+  transform: rotate(-2.6deg) translate(-8px, 5px);
+}
+
+.hs-deck-stage:hover .hs-deck-back-2 {
+  transform: rotate(2.4deg) translate(8px, 7px);
+}
+
+@keyframes hsCardFlipIn {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.965);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes hsFadeSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hs-deck-card {
+  position: relative;
+  z-index: 2;
+  background: #ffffff;
+  border: 1px solid rgba(212, 162, 76, 0.45);
+  border-radius: 22px;
+  padding: 24px 28px 22px;
+  box-shadow:
+    0 24px 56px rgba(19, 42, 30, 0.13),
+    0 4px 12px rgba(19, 42, 30, 0.05);
+  animation: hsCardFlipIn 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hs-deck-animate-sub {
+  animation: hsFadeSlideIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hs-deck-progress {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.hs-deck-pill {
+  flex: 1;
+  height: 7px;
+  border-radius: 999px;
+  background: #eadfc9;
+  transition: background 0.3s ease, transform 0.3s ease;
+}
+
+.hs-deck-pill.done {
+  background: linear-gradient(90deg, #164e36 0%, #266b46 100%);
+}
+
+.hs-deck-pill.active {
+  background: linear-gradient(90deg, #1b4332 0%, #c9973b 100%);
+  transform: scaleY(1.15);
+}
+
+.hs-deck-emblem {
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 12px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow:
+    0 0 0 4px rgba(212, 162, 76, 0.18),
+    0 6px 16px rgba(19, 42, 30, 0.12);
+}
+
+.hs-deck-heading {
+  margin: 0 0 6px;
+  text-align: center;
+  font-family: var(--font-display, Georgia, serif);
+  font-size: 1.65rem;
+  font-weight: 700;
+  line-height: 1.18;
+  color: #16291f;
+  letter-spacing: -0.015em;
+}
+
+.hs-deck-sub {
+  margin: 0 0 20px;
+  text-align: center;
+  font-size: 0.9rem;
+  color: #55645c;
+  line-height: 1.45;
+}
+
+.hs-phone-pill-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 14px 5px 6px;
+  border-radius: 999px;
+  border: 1.5px solid #266b46;
+  background: #ffffff;
+  box-shadow: 0 0 0 4px rgba(38, 107, 70, 0.1);
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.hs-phone-pill-box:focus-within {
+  border-color: #132a1e;
+  box-shadow: 0 0 0 5px rgba(38, 107, 70, 0.16);
+}
+
+.hs-phone-prefix {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: #f3ede0;
+  color: #16291f;
+  font-weight: 700;
+  font-size: 0.92rem;
+  flex-shrink: 0;
+}
+
+.hs-phone-pill-input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  outline: none;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: #16291f;
+  min-width: 0;
+  padding: 8px 4px;
+}
+
+.hs-deck-cta {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 999px;
+  border: 1px solid rgba(212, 162, 76, 0.4);
+  background: linear-gradient(135deg, #1b4332 0%, #132a1e 100%);
+  color: #ffffff;
+  font-size: 0.98rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 8px 20px rgba(19, 42, 30, 0.24);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+
+.hs-deck-cta:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 24px rgba(19, 42, 30, 0.3);
+}
+
+.hs-deck-cta:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.hs-deck-secondary-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 18px;
+  border-radius: 999px;
+  border: 1px solid #dfd3bd;
+  background: #f5efe0;
+  color: #26352c;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.hs-deck-secondary-pill:hover {
+  background: #ece3cf;
+}
+
+.hs-deck-trust {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid #efe7d6;
+  text-align: center;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #77837b;
+  letter-spacing: 0.02em;
+}
+
+@media (max-width: 560px) {
+  .hs-deck-card {
+    padding: 20px 18px 18px;
+    border-radius: 18px;
+  }
+  .hs-deck-back-1,
+  .hs-deck-back-2 {
+    display: none;
+  }
+}

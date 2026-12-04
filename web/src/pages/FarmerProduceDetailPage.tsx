@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, CheckCircle2, MapPin, ShieldCheck, Sprout } from 'lucide-react';
 import { LANGUAGE_OPTIONS, type AppLanguage } from '../data/i18n';
+import { BrandLogo } from '../components/BrandLogo';
 import {
   fetchFarmerProduceDetail,
   placeDirectFarmerOrder,
@@ -90,6 +91,7 @@ export function FarmerProduceDetailPage({
       <header className="hs-topbar">
         <button type="button" className="hs-brand" onClick={() => onNavigate('/farmers-market')}>
           <ArrowLeft size={18} />
+          <BrandLogo size={26} />
           <span>Direct from Farmers</span>
         </button>
         <div className="hs-topbar-actions">

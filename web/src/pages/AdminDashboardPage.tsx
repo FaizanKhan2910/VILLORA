@@ -61,6 +61,7 @@ import {
   AdminSuppliersSection,
   type AdminSectionKey,
 } from '../components/admin/AdminOperationsSections';
+import { BrandLogo } from '../components/BrandLogo';
 import '../styles/admin.css';
 
 interface AdminDashboardPageProps {
@@ -160,9 +161,12 @@ export function AdminDashboardPage({ onNavigate }: AdminDashboardPageProps) {
   return (
     <div className="admin-shell">
       <aside className="admin-sidebar" aria-label="Admin Navigation">
-        <div className="admin-brand">
-          <div className="admin-brand-title">Halli Santhe Admin</div>
-          <div className="admin-brand-sub">Platform Operations &amp; Governance</div>
+        <div className="admin-brand" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <BrandLogo size={36} />
+          <div>
+            <div className="admin-brand-title">Halli Santhe Admin</div>
+            <div className="admin-brand-sub">Platform Operations &amp; Governance</div>
+          </div>
         </div>
 
         <nav className="admin-nav">

@@ -4,15 +4,17 @@ import {
   Compass,
   Eye,
   EyeOff,
+  Globe,
   MapPin,
   RotateCcw,
-  Sparkles,
   Users,
 } from 'lucide-react';
+import { BrandLogo } from './BrandLogo';
 import { TRANSLATIONS } from '../data/translations';
 import { VILLAGES } from '../data/villages';
 import type { Language, VillageId } from '../types/scene';
 import { DashboardSwitcher } from './DashboardSwitcher';
+import { TopWalletPill } from './wallet/TopWalletPill';
 
 interface TopHeaderProps {
   lang: Language;
@@ -41,7 +43,27 @@ export function TopHeader({
 }: TopHeaderProps) {
   const t = TRANSLATIONS[lang];
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const langMenuRef = useRef<HTMLDivElement>(null);
   const [focusedIndex, setFocusedIndex] = useState<number>(-1);
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!langMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (langMenuRef.current && !langMenuRef.current.contains(e.target as Node)) {
+        setLangMenuOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLangMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [langMenuOpen]);
 
   useEffect(() => {
     if (!villagesMenuOpen) {
@@ -76,7 +98,7 @@ export function TopHeader({
         aria-label="Halli Santhe Home"
       >
         <span className="brand-emblem" aria-hidden="true">
-          <Sparkles size={18} />
+          <BrandLogo size={34} />
         </span>
         <span className="brand-text">
           <span className="brand-title">Halli Santhe</span>
@@ -183,27 +205,53 @@ export function TopHeader({
       </nav>
 
       <div className="header-actions">
-        <span className="vintage-tag" aria-hidden="true">
-          EST. 1990s · KLR
-        </span>
+        <TopWalletPill variant="dark" />
 
-        <div className="lang-toggle" role="group" aria-label="Language">
+        <div className="lang-dropdown-wrap" ref={langMenuRef}>
           <button
             type="button"
-            className="lang-btn"
-            aria-pressed={lang === 'en'}
-            onClick={() => onLangChange('en')}
+            className="lang-dropdown-btn"
+            aria-expanded={langMenuOpen}
+            aria-haspopup="listbox"
+            aria-label="Select Language"
+            onClick={() => setLangMenuOpen((prev) => !prev)}
           >
-            EN
+            <Globe size={14} />
+            <span>{lang === 'kn' ? 'ಕನ್ನಡ' : 'English'}</span>
+            <ChevronDown
+              size={13}
+              style={{
+                transform: langMenuOpen ? 'rotate(180deg)' : 'none',
+                transition: 'transform 0.2s ease',
+              }}
+            />
           </button>
-          <button
-            type="button"
-            className="lang-btn"
-            aria-pressed={lang === 'kn'}
-            onClick={() => onLangChange('kn')}
-          >
-            ಕನ್ನಡ
-          </button>
+
+          {langMenuOpen && (
+            <div className="lang-dropdown-menu" role="listbox" aria-label="Language options">
+              {(
+                [
+                  { code: 'en', label: 'English' },
+                  { code: 'kn', label: 'ಕನ್ನಡ (Kannada)' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.code}
+                  type="button"
+                  role="option"
+                  aria-selected={lang === opt.code}
+                  className={`lang-dropdown-item ${lang === opt.code ? 'active' : ''}`}
+                  onClick={() => {
+                    onLangChange(opt.code);
+                    setLangMenuOpen(false);
+                  }}
+                >
+                  <span>{opt.label}</span>
+                  {lang === opt.code && <span className="lang-check-dot" />}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <button

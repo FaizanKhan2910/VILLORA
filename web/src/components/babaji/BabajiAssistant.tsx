@@ -14,7 +14,6 @@ import {
   Trash2,
   Volume2,
   VolumeX,
-  Wallet,
   X,
 } from 'lucide-react';
 import type { AppLanguage } from '../../data/i18n';
@@ -380,6 +379,32 @@ export function BabajiAssistant({
         appendMessage('user', res.transcript_or_caption, replyLang);
       }
 
+      if (res.intent === 'navigate' && res.navigate_to) {
+        const target = res.navigate_to;
+        const isPublic = target === '/' || target === '/login' || target === '/register';
+        if (!isPublic && !isAuthenticated) {
+          setPostAuthRedirect(target);
+          const loginGuide =
+            replyLang === 'kn'
+              ? 'ಅಲ್ಲಿಗೆ ಹೋಗಲು ದಯವಿಟ್ಟು ಮೊದಲು ಲಾಗಿನ್ ಆಗಿ — ಲಾಗಿನ್ ಆದ ತಕ್ಷಣ ನಾನು ನಿಮ್ಮನ್ನು ಅಲ್ಲಿಗೆ ಕರೆದೊಯ್ಯುತ್ತೇನೆ.'
+              : replyLang === 'hi'
+                ? 'वहाँ जाने के लिए कृपया पहले लॉगिन करें — लॉगिन होते ही मैं आपको सीधे वहीं ले जाऊँगा।'
+                : 'Please sign in with your phone and OTP — I will take you straight there right after login!';
+          appendMessage('babaji', loginGuide, replyLang);
+          if (shouldSpeak) void speak(loginGuide, replyLang);
+          onNavigate('/login');
+          setUiState('IDLE');
+          return;
+        }
+        onNavigate(target);
+        setUiState('ACTION_SUCCESS');
+        if (res.reply_text) {
+          appendMessage('babaji', res.reply_text, replyLang);
+          if (shouldSpeak) void speak(res.reply_text, replyLang);
+        }
+        return;
+      }
+
       if (res.intent === 'clear_cart') {
         setCartItems((prev) => prev.filter((item) => item.confirmed));
         setAwaitingOrderConfirm(false);
@@ -426,6 +451,39 @@ export function BabajiAssistant({
           }
           return next;
         });
+
+        const lowerTranscript = (res.transcript_or_caption || '').toLowerCase();
+        const askedAddToCart =
+          res.intent === 'add' &&
+          /(add to cart|add it|cart mein|ಟೋಕ್ರಿ|ಕಾರ್ಟ್‌ಗೆ)/i.test(lowerTranscript);
+        if (askedAddToCart && isAuthenticated) {
+          const unitPrice = first.pool?.current_unit_price ?? first.shop_price;
+          const reqQty = topMatch.requested_qty || 1;
+          setCartItems((prev) => {
+            const idx = prev.findIndex((i) => i.product_id === first.id && !i.confirmed);
+            if (idx >= 0) {
+              const copy = [...prev];
+              copy[idx] = { ...copy[idx], qty: copy[idx].qty + reqQty, unit_price: unitPrice };
+              return copy;
+            }
+            return [
+              ...prev,
+              {
+                product_id: first.id,
+                name_en: first.name_en,
+                name_kn: first.name_kn,
+                name_hi: first.name_hi,
+                brand: first.brand,
+                unit: first.unit,
+                qty: reqQty,
+                unit_price: unitPrice,
+                shop_price: first.shop_price,
+                pool_id: first.pool?.pool_id ?? null,
+              },
+            ];
+          });
+        }
+
         setUiState('PRODUCTS_FOUND');
         setHasNotification(!isOpen);
 
@@ -615,119 +673,31 @@ export function BabajiAssistant({
           }}
           aria-label={launcherLabel.title}
         >
-          {/* Scalloped Emerald & Gold Cloud Backdrop */}
-          <svg
-            className="babaji-cloud-bg"
-            viewBox="0 0 360 128"
-            fill="none"
-            aria-hidden="true"
-          >
-            <defs>
-              <radialGradient id="babajiCloudFill" cx="56%" cy="32%" r="72%">
-                <stop offset="0%" stopColor="#2E6B55" />
-                <stop offset="52%" stopColor="#17382C" />
-                <stop offset="100%" stopColor="#0E241C" />
-              </radialGradient>
-              <linearGradient id="babajiCloudGold" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#F5DDA0" />
-                <stop offset="45%" stopColor="#C9A256" />
-                <stop offset="75%" stopColor="#FCE7AD" />
-                <stop offset="100%" stopColor="#B88E42" />
-              </linearGradient>
-            </defs>
-            <path
-              d="M72 20 C88 12 108 18 118 26 C138 6 184 5 206 28 C222 14 252 17 264 36 C288 30 318 46 318 72 C318 98 290 112 264 106 C250 116 226 116 212 106 C190 114 146 114 126 104 C110 116 84 118 68 106 C42 112 16 94 16 66 C16 38 44 20 72 20 Z"
-              fill="url(#babajiCloudFill)"
-              stroke="url(#babajiCloudGold)"
-              strokeWidth="2.4"
+          <div className="babaji-launcher-orb">
+            <BabajiAvatar3D
+              variant="launcher"
+              avatarState={avatarState}
+              amplitudeRef={amplitudeRef}
             />
-            <path
-              d="M74 24 C89 17 107 22 117 30 C137 11 182 10 203 32 C220 19 249 22 260 40 C283 34 312 49 312 72 C312 95 286 107 261 102 C248 111 225 111 211 102 C190 109 147 109 127 100 C112 111 85 113 70 102 C45 107 21 91 21 66 C21 41 47 24 74 24 Z"
-              stroke="rgba(255, 236, 184, 0.32)"
-              strokeWidth="0.9"
-            />
-            {/* Subtle starlight dust */}
-            <circle cx="158" cy="24" r="1" fill="#FBE8B6" opacity="0.7" />
-            <circle cx="176" cy="19" r="0.8" fill="#FBE8B6" opacity="0.55" />
-            <circle cx="235" cy="30" r="1.1" fill="#FBE8B6" opacity="0.75" />
-            <circle cx="294" cy="92" r="1" fill="#FBE8B6" opacity="0.6" />
-            <circle cx="268" cy="98" r="0.75" fill="#FBE8B6" opacity="0.5" />
-            <circle cx="42" cy="40" r="0.9" fill="#FBE8B6" opacity="0.65" />
-          </svg>
+            {(hasNotification || pendingCartItems.length > 0) && (
+              <span className="babaji-launcher-badge" aria-hidden="true" />
+            )}
+          </div>
 
-          <div className="babaji-launcher-content">
-            <div className="babaji-launcher-orb-wrap">
-              {/* Radial Golden Waveform Ring */}
-              <svg className="babaji-orb-wave" viewBox="0 0 88 88" aria-hidden="true">
-                <circle
-                  cx="44"
-                  cy="44"
-                  r="33"
-                  fill="none"
-                  stroke="#F3D488"
-                  strokeWidth="1.4"
-                  strokeOpacity="0.85"
-                />
-                {Array.from({ length: 36 }).map((_, idx) => {
-                  const angle = (idx / 36) * Math.PI * 2;
-                  const pulse = idx % 3 === 0 ? 7.5 : idx % 2 === 0 ? 5 : 3;
-                  const r1 = 33;
-                  const r2 = 33 + pulse;
-                  const x1 = 44 + Math.cos(angle) * r1;
-                  const y1 = 44 + Math.sin(angle) * r1;
-                  const x2 = 44 + Math.cos(angle) * r2;
-                  const y2 = 44 + Math.sin(angle) * r2;
-                  return (
-                    <line
-                      key={idx}
-                      x1={x1.toFixed(1)}
-                      y1={y1.toFixed(1)}
-                      x2={x2.toFixed(1)}
-                      y2={y2.toFixed(1)}
-                      stroke="#FBE3A1"
-                      strokeWidth="1.5"
-                      strokeLinecap="round"
-                    />
-                  );
-                })}
-              </svg>
-              <div className="babaji-launcher-orb">
-                <BabajiAvatar3D
-                  variant="launcher"
-                  avatarState={avatarState}
-                  amplitudeRef={amplitudeRef}
-                />
-                {(hasNotification || pendingCartItems.length > 0) && (
-                  <span className="babaji-launcher-badge" aria-hidden="true" />
-                )}
-              </div>
-            </div>
+          <div className="babaji-launcher-text">
+            <span className="babaji-launcher-title">{launcherLabel.title}</span>
+            <span className="babaji-launcher-sub">
+              {pendingCartItems.length > 0
+                ? `${pendingCartItems.length} in cart`
+                : launcherLabel.sub}
+            </span>
+          </div>
 
-            <div className="babaji-launcher-text">
-              <span className="babaji-launcher-title">{launcherLabel.title}</span>
-              <span className="babaji-launcher-sub">
-                {pendingCartItems.length > 0
-                  ? `${pendingCartItems.length} in cart`
-                  : launcherLabel.sub}
-              </span>
-            </div>
-
-            <div className="babaji-launcher-right" aria-hidden="true">
-              <div className="babaji-launcher-mic-glow">
-                <Mic size={16} />
-                <Sparkles size={10} className="babaji-mic-sparkle" />
-              </div>
-              <svg className="babaji-mini-wave" viewBox="0 0 46 16" fill="none">
-                <circle cx="3" cy="8" r="1.2" fill="#E8C678" />
-                <path
-                  d="M8 8 Q11 2 14 8 T20 8 T26 8 T32 8 T38 8"
-                  stroke="#E8C678"
-                  strokeWidth="1.7"
-                  strokeLinecap="round"
-                />
-                <circle cx="43" cy="8" r="1.2" fill="#E8C678" />
-              </svg>
-            </div>
+          <div className="babaji-launcher-voice-eq" aria-hidden="true">
+            <span className="babaji-eq-bar" />
+            <span className="babaji-eq-bar" />
+            <span className="babaji-eq-bar" />
+            <span className="babaji-eq-bar" />
           </div>
         </button>
       )}
@@ -1045,20 +1015,13 @@ export function BabajiAssistant({
                   onClick={() => setIsControlsOpen((v) => !v)}
                   aria-label={isControlsOpen ? 'Hide Babaji controls' : 'Show Babaji controls'}
                   aria-expanded={isControlsOpen}
-                  title="Menu (Wallet, Language, Close)"
+                  title="Menu (Language, Close)"
                 >
                   <Menu size={15} />
                 </button>
 
                 {isControlsOpen && (
                   <div className="babaji-controls-drawer">
-                    {isAuthenticated && walletBalance !== null && (
-                      <div className="babaji-wallet-pill" title="Available Wallet Balance">
-                        <Wallet size={12} />
-                        <span>₹{walletBalance.toFixed(0)}</span>
-                      </div>
-                    )}
-
                     <div className="babaji-lang-pills" role="group" aria-label="Language">
                       {(['en', 'kn', 'hi'] as BabajiLanguage[]).map((code) => (
                         <button

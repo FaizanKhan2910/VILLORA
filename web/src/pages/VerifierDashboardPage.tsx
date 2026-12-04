@@ -21,6 +21,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { ShgAuditLogSection } from '../components/shg/ShgAuditLogSection';
+import { BrandLogo } from '../components/BrandLogo';
 import { ShgHouseholdsSection } from '../components/shg/ShgHouseholdsSection';
 import { ShgMembersSection } from '../components/shg/ShgMembersSection';
 import { ShgProfileSection } from '../components/shg/ShgProfileSection';
@@ -361,7 +362,7 @@ export function VerifierDashboardPage({ lang, onNavigate }: VerifierDashboardPag
             <Menu size={16} />
           </button>
           <button type="button" className="hs-brand" style={{ color: '#fbf4e4' }} onClick={() => switchTab('overview')}>
-            <Building2 size={18} />
+            <BrandLogo size={28} />
             <span>{t.verifierDashboard} — SHG Portal</span>
           </button>
         </div>

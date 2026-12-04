@@ -14,11 +14,11 @@ import {
   PiggyBank,
   ShieldCheck,
   ShoppingBag,
-  Store,
   Users,
   Wallet,
   X,
 } from 'lucide-react';
+import { BrandLogo } from '../components/BrandLogo';
 import { COPY, LANGUAGE_OPTIONS, type AppLanguage } from '../data/i18n';
 import { api } from '../lib/api';
 import {
@@ -32,6 +32,7 @@ import {
 } from '../lib/onboardingApi';
 import { fetchWallet, type HouseholdWallet, type WalletTransaction } from '../lib/walletApi';
 import { HouseholdWalletTab } from '../components/wallet/HouseholdWalletTab';
+import { TopWalletPill } from '../components/wallet/TopWalletPill';
 import { useRealtime } from '../hooks/useRealtime';
 import '../styles/villager.css';
 
@@ -162,6 +163,7 @@ export function VillagerDashboardPage({ lang, onLangChange, onNavigate, accessNo
       <div className="hs-shell">
         <header className="hs-topbar">
           <button type="button" className="hs-brand" onClick={() => onNavigate('/')}>
+            <BrandLogo size={28} />
             <span>{t.brandTitle}</span>
           </button>
         </header>
@@ -199,8 +201,8 @@ export function VillagerDashboardPage({ lang, onLangChange, onNavigate, accessNo
       <aside className="vd-sidebar" aria-label="Marketplace navigation">
         <div>
           <button type="button" className="vd-brand-btn" onClick={() => onNavigate('/')}>
-            <span className="vd-brand-icon">
-              <Store size={17} />
+            <span className="vd-brand-icon" style={{ background: 'transparent' }}>
+              <BrandLogo size={32} />
             </span>
             <span className="vd-brand-text">{t.brandTitle}</span>
           </button>
@@ -278,6 +280,7 @@ export function VillagerDashboardPage({ lang, onLangChange, onNavigate, accessNo
           </div>
 
           <div className="vd-topbar-actions">
+            <TopWalletPill onNavigate={onNavigate} variant="light" />
             <div className="vd-lang-wrap">
               <Globe size={14} />
               <select

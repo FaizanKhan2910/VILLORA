@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import '../styles/live-pool.css';
 import {
   AlertTriangle,
@@ -6,8 +6,8 @@ import {
   MapPin,
   RefreshCw,
   RotateCcw,
-  Sparkles,
 } from 'lucide-react';
+import { BrandLogo } from '../components/BrandLogo';
 import { OrderPanel } from '../components/pool/OrderPanel';
 import { PoolPot } from '../components/pool/PoolPot';
 import { TierStepChart } from '../components/pool/TierStepChart';
@@ -79,7 +79,7 @@ export function LivePoolPage({ poolId, lang, onLangChange, onBackHome }: PoolPag
 
           <button type="button" className="brand-btn" onClick={onBackHome}>
             <span className="brand-emblem" aria-hidden="true">
-              <Sparkles size={17} />
+              <BrandLogo size={34} />
             </span>
             <span className="brand-text">
               <span className="brand-title">Halli Santhe</span>

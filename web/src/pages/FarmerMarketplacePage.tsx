@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, MapPin, Search, ShoppingBag, Sprout, XCircle } from 'lucide-react';
 import { LANGUAGE_OPTIONS, type AppLanguage } from '../data/i18n';
+import { BrandLogo } from '../components/BrandLogo';
 import {
   cancelBuyerFarmerOrder,
   fetchBuyerFarmerOrders,
@@ -97,16 +98,36 @@ export function FarmerMarketplacePage({ lang, onLangChange, onNavigate }: Farmer
   };
 
   return (
-    <div className="hs-shell" data-testid="farmer-marketplace-page">
-      <header className="hs-topbar">
-        <button type="button" className="hs-brand" onClick={() => onNavigate('/catalog')}>
-          <ArrowLeft size={18} />
-          <span>Village Catalog</span>
-        </button>
-        <div className="hs-topbar-actions">
+    <div className="cat-shell" data-testid="farmer-marketplace-page">
+      <header className="cat-topbar">
+        <div className="cat-topbar-left">
+          <button type="button" className="hs-brand" style={{ color: '#fbf4e4' }} onClick={() => onNavigate('/catalog')}>
+            <ArrowLeft size={18} />
+            <BrandLogo size={28} />
+            <span>Village Catalog</span>
+          </button>
+        </div>
+
+        {view === 'browse' ? (
+          <div className="cat-search-bar">
+            <Search size={17} className="cat-search-icon" />
+            <input
+              type="search"
+              className="cat-search-input"
+              placeholder="Search tomato, ragi, mango, farmer, village..."
+              aria-label="Search farm produce"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </div>
+        ) : (
+          <div />
+        )}
+
+        <div className="cat-topbar-right">
           <button
             type="button"
-            className={`hs-btn hs-btn-sm ${view === 'browse' ? 'hs-btn-primary' : 'hs-btn-secondary'}`}
+            className={`fm-tab-btn ${view === 'browse' ? 'active' : ''}`}
             onClick={() => setView('browse')}
           >
             <Sprout size={15} />
@@ -114,7 +135,7 @@ export function FarmerMarketplacePage({ lang, onLangChange, onNavigate }: Farmer
           </button>
           <button
             type="button"
-            className={`hs-btn hs-btn-sm ${view === 'orders' ? 'hs-btn-primary' : 'hs-btn-secondary'}`}
+            className={`fm-tab-btn ${view === 'orders' ? 'active' : ''}`}
             onClick={() => {
               setView('orders');
               void loadMyOrders();
@@ -125,7 +146,7 @@ export function FarmerMarketplacePage({ lang, onLangChange, onNavigate }: Farmer
           </button>
           <select
             aria-label="Language"
-            className="hs-lang-select"
+            className="cat-lang-select"
             value={lang}
             onChange={(e) => onLangChange(e.target.value as AppLanguage)}
           >
@@ -138,75 +159,30 @@ export function FarmerMarketplacePage({ lang, onLangChange, onNavigate }: Farmer
         </div>
       </header>
 
-      <main className="hs-container">
-        <section className="hs-card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <div>
-              <h1 className="hs-title">Direct from Farmers</h1>
-              <p className="hs-subtitle" style={{ marginBottom: 0 }}>
-                Buy fresh agricultural produce directly from local farmers — no pool MOQ required.
-              </p>
+      <main className="cat-container">
+        <section className="cat-hero">
+          <div className="cat-hero-content">
+            <span className="cat-hero-eyebrow">
+              <Sprout size={14} /> Direct Farm Market
+            </span>
+            <h1 className="cat-hero-title">Direct from Farmers</h1>
+            <p className="cat-hero-subtitle">
+              Buy fresh agricultural produce directly from local farmers — no pool MOQ required.
+            </p>
+            <div className="cat-hero-stats">
+              <span className="cat-hero-stat">
+                {items.length} Produce Listing{items.length === 1 ? '' : 's'}
+              </span>
+              <span className="cat-hero-stat">No Pool MOQ</span>
+              <span className="cat-hero-stat">
+                {myOrders.length} Direct Order{myOrders.length === 1 ? '' : 's'}
+              </span>
             </div>
-            <span className="hs-badge hs-badge-verified">Direct Farm Market</span>
           </div>
-
-          {view === 'browse' && (
-            <>
-              <div style={{ marginTop: 14, position: 'relative' }}>
-                <Search
-                  size={18}
-                  style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: '#6b5c4c' }}
-                />
-                <input
-                  type="search"
-                  className="hs-input"
-                  style={{ paddingLeft: 38 }}
-                  placeholder="Search tomato, ragi, mango, farmer, village..."
-                  aria-label="Search farm produce"
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                />
-              </div>
-
-              <div
-                style={{
-                  marginTop: 10,
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-                  gap: 10,
-                }}
-              >
-                <input
-                  type="text"
-                  className="hs-input"
-                  placeholder="Filter by village / location"
-                  value={locationFilter}
-                  onChange={(e) => setLocationFilter(e.target.value)}
-                />
-                <input
-                  type="number"
-                  min="1"
-                  className="hs-input"
-                  placeholder="Max price (₹)"
-                  value={maxPrice}
-                  onChange={(e) => setMaxPrice(e.target.value)}
-                />
-                <select
-                  className="hs-input"
-                  aria-label="Availability filter"
-                  value={availabilityFilter}
-                  onChange={(e) => setAvailabilityFilter(e.target.value)}
-                >
-                  <option value="AVAILABLE">Available Now</option>
-                  <option value="ALL">All Active</option>
-                </select>
-              </div>
-            </>
-          )}
         </section>
 
         {error && (
-          <div className="hs-alert hs-alert-error">
+          <div className="hs-alert hs-alert-error" style={{ marginTop: 18 }}>
             <div>{error}</div>
             <button
               type="button"
@@ -220,13 +196,40 @@ export function FarmerMarketplacePage({ lang, onLangChange, onNavigate }: Farmer
         )}
 
         {notice && (
-          <div className="hs-alert hs-alert-success" style={{ marginBottom: 14 }}>
+          <div className="hs-alert hs-alert-success" style={{ marginTop: 18 }}>
             {notice}
           </div>
         )}
 
         {view === 'browse' ? (
           <>
+            <section className="fm-filter-bar" aria-label="Filter farm produce">
+              <input
+                type="text"
+                className="fm-filter-input"
+                placeholder="Filter by village / location"
+                value={locationFilter}
+                onChange={(e) => setLocationFilter(e.target.value)}
+              />
+              <input
+                type="number"
+                min="1"
+                className="fm-filter-input"
+                placeholder="Max price (₹)"
+                value={maxPrice}
+                onChange={(e) => setMaxPrice(e.target.value)}
+              />
+              <select
+                className="fm-filter-input"
+                aria-label="Availability filter"
+                value={availabilityFilter}
+                onChange={(e) => setAvailabilityFilter(e.target.value)}
+              >
+                <option value="AVAILABLE">Available Now</option>
+                <option value="ALL">All Active</option>
+              </select>
+            </section>
+
             <div className="hs-cat-pills" role="tablist" aria-label="Farm produce categories">
               <button
                 type="button"
@@ -252,9 +255,9 @@ export function FarmerMarketplacePage({ lang, onLangChange, onNavigate }: Farmer
             </div>
 
             {loading ? (
-              <div className="hs-card">Loading farm produce...</div>
+              <div className="fm-empty-card">Loading farm produce...</div>
             ) : items.length === 0 ? (
-              <div className="hs-card">No farm produce matches your filters right now.</div>
+              <div className="fm-empty-card">No farm produce matches your filters right now.</div>
             ) : (
               <section className="hs-catalog-grid" aria-label="Direct farm produce listings">
                 {items.map((item) => {
@@ -268,47 +271,41 @@ export function FarmerMarketplacePage({ lang, onLangChange, onNavigate }: Farmer
                           ) : (
                             <span aria-hidden="true">{thumbEmoji}</span>
                           )}
+                          <span className="cat-pool-pill">{item.availability_status}</span>
                         </div>
-                        <div style={{ marginTop: 10 }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                            <span className="hs-badge hs-badge-verified" style={{ fontSize: '0.72rem' }}>
-                              Direct from Farmer
-                            </span>
-                            <span
-                              className={`hs-badge ${item.availability_status === 'AVAILABLE' ? 'hs-badge-verified' : 'hs-badge-pending'}`}
-                              style={{ fontSize: '0.72rem' }}
-                            >
-                              {item.availability_status}
-                            </span>
+
+                        <div style={{ marginTop: 14 }}>
+                          <span className="cat-card-category">{item.category}</span>
+                          <h2 className="cat-card-title">{item.name}</h2>
+                          <div className="cat-card-price">
+                            <strong>
+                              ₹{item.selling_price}/{item.unit}
+                            </strong>{' '}
+                            · Stock: {item.available_stock} {item.unit}
                           </div>
-                          <h2 className="hs-title" style={{ fontSize: '1.1rem', marginTop: 8, marginBottom: 4 }}>
-                            {item.name}
-                          </h2>
-                          <div style={{ fontSize: '0.8rem', color: '#6b5c4c', marginBottom: 4 }}>{item.category}</div>
-                          <div style={{ fontSize: '0.92rem', color: '#2b241d' }}>
-                            <strong>₹{item.selling_price}/{item.unit}</strong> · Stock: <strong>{item.available_stock} {item.unit}</strong>
-                          </div>
-                          <div style={{ fontSize: '0.84rem', color: '#52473a', marginTop: 4 }}>
-                            Farmer: <strong>{item.farmer_name}</strong>
-                            {item.farmer_is_verified ? ' (Verified)' : ''}
-                          </div>
-                          {item.farmer_village && (
-                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.8rem', color: '#6b5c4c', marginTop: 2 }}>
-                              <MapPin size={13} /> {item.farmer_village}
+
+                          <div className="fm-farmer-meta">
+                            <div className="fm-farmer-badge">Direct from Farmer</div>
+                            <div>
+                              Farmer: <strong>{item.farmer_name}</strong>
+                              {item.farmer_is_verified ? ' (Verified)' : ''}
                             </div>
-                          )}
-                          {item.harvest_date && (
-                            <div style={{ fontSize: '0.78rem', color: '#6b5c4c', marginTop: 2 }}>
-                              Harvested: {item.harvest_date}
-                            </div>
-                          )}
+                            {item.farmer_village && (
+                              <div className="fm-meta-row">
+                                <MapPin size={13} />
+                                <span>{item.farmer_village}</span>
+                              </div>
+                            )}
+                            {item.harvest_date && (
+                              <div className="fm-meta-row">Harvested: {item.harvest_date}</div>
+                            )}
+                          </div>
                         </div>
                       </div>
 
                       <button
                         type="button"
-                        className="hs-btn hs-btn-primary hs-btn-sm"
-                        style={{ width: '100%' }}
+                        className="cat-select-btn"
                         onClick={() => onNavigate(`/farmers-market/${item.id}`)}
                       >
                         View &amp; Order Direct
@@ -320,33 +317,23 @@ export function FarmerMarketplacePage({ lang, onLangChange, onNavigate }: Farmer
             )}
           </>
         ) : (
-          <section className="hs-card" aria-label="My Direct Farmer Orders">
-            <h2 className="hs-title" style={{ fontSize: '1.15rem', marginBottom: 12 }}>My Direct Farmer Orders</h2>
+          <section className="fm-orders-panel" aria-label="My Direct Farmer Orders">
+            <h2 className="fm-orders-title">My Direct Farmer Orders</h2>
             {myOrders.length === 0 ? (
-              <div style={{ color: '#6b5c4c' }}>You have not placed any direct farmer orders yet.</div>
+              <div style={{ color: '#4f6157' }}>You have not placed any direct farmer orders yet.</div>
             ) : (
-              <div style={{ display: 'grid', gap: 12 }}>
+              <div className="fm-orders-list">
                 {myOrders.map((ord) => (
-                  <div
-                    key={String(ord.id)}
-                    style={{
-                      padding: 14,
-                      borderRadius: 12,
-                      border: '1px solid #e2d7c6',
-                      background: '#fffcf7',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      flexWrap: 'wrap',
-                      gap: 10,
-                    }}
-                  >
+                  <div key={String(ord.id)} className="fm-order-row">
                     <div>
-                      <strong>{ord.order_number} — {ord.produce_name}</strong>
-                      <div style={{ fontSize: '0.86rem', color: '#52473a', marginTop: 2 }}>
-                        Farmer: {ord.farmer_name} ({ord.farmer_village}) · {ord.qty} {ord.unit} × ₹{ord.unit_price} = <strong>₹{ord.total_amount}</strong>
+                      <strong style={{ color: '#16291f' }}>
+                        {ord.order_number} — {ord.produce_name}
+                      </strong>
+                      <div style={{ fontSize: '0.86rem', color: '#4f6157', marginTop: 4 }}>
+                        Farmer: {ord.farmer_name} ({ord.farmer_village}) · {ord.qty} {ord.unit} × ₹{ord.unit_price} ={' '}
+                        <strong style={{ color: '#16291f' }}>₹{ord.total_amount}</strong>
                       </div>
-                      <div style={{ fontSize: '0.8rem', color: '#6b5c4c', marginTop: 2 }}>
+                      <div style={{ fontSize: '0.8rem', color: '#5b492e', marginTop: 3 }}>
                         Status: <strong>{ord.status}</strong> · Payment: {ord.payment_status}
                       </div>
                     </div>
