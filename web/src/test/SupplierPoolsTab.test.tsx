@@ -40,6 +40,7 @@ const SAMPLE_PRODUCT: SupplierProduct = {
   pricing_tiers: [{ min_qty: 1, max_qty: 49, price_per_unit: 145 }],
   is_active: true,
   out_of_stock: false,
+  images: [],
 };
 
 describe('SupplierPoolsTab village selection', () => {
