@@ -600,7 +600,7 @@ export function VillagerDashboardPage({ lang, onLangChange, onNavigate, accessNo
                           }}
                         >
                           <Download size={14} />
-                          <span>Download Invoice</span>
+                          <span>Download Invoice (PDF)</span>
                         </button>
                       )}
                       {o.status === 'held' && (!o.pool_state || !['CONFIRMED', 'IN_DELIVERY', 'COMPLETED', 'SETTLED'].includes(o.pool_state)) && (
