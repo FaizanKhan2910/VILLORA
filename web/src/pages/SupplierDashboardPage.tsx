@@ -16,7 +16,6 @@ import {
   LogOut,
   MapPin,
   Menu,
-  Mic,
   Moon,
   Package,
   Plus,

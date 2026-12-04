@@ -26,7 +26,11 @@ interface UseRealtimeOptions {
 }
 
 function buildWsUrl(token: string): string {
-  const apiBase = (import.meta.env.VITE_API_URL as string | undefined)?.trim();
+  const envBase = (
+    (import.meta.env.VITE_API_BASE as string | undefined) ||
+    (import.meta.env.VITE_API_URL as string | undefined)
+  )?.trim();
+  const apiBase = envBase || (import.meta.env.PROD ? 'https://villora.onrender.com' : '');
   if (apiBase && apiBase.startsWith('http')) {
     const wsBase = apiBase.replace(/^http/i, 'ws').replace(/\/+$/, '');
     return `${wsBase}/ws?token=${encodeURIComponent(token)}`;

@@ -47,8 +47,20 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="Villora API", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=os.environ.get("CORS", "http://localhost:5173").split(","),
-                   allow_methods=["*"], allow_headers=["*"])
+_cors_origins = [
+    origin.strip()
+    for origin in os.environ.get("CORS", "http://localhost:5173").split(",")
+    if origin.strip()
+]
+_cors_regex = os.environ.get("CORS_REGEX", r"https://.*\.vercel\.app")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_cors_origins,
+    allow_origin_regex=_cors_regex,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 api = APIRouter(prefix="/api")
 LIVE = ["held", "confirmed", "in_delivery", "delivered", "completed", "charged"]  # order statuses that count toward the basket
 VIEWER_TTL_SECONDS = 15.0

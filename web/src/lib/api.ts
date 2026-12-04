@@ -34,11 +34,14 @@ function getAuthToken(): string | null {
   }
 }
 
+const DEFAULT_PROD_API_BASE = 'https://villora.onrender.com';
+
 function resolveUrl(path: string): string {
   if (/^https?:\/\//i.test(path)) {
     return path;
   }
-  const base = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/+$/, '') ?? '';
+  const envBase = (import.meta.env.VITE_API_BASE as string | undefined)?.trim().replace(/\/+$/, '');
+  const base = envBase || (import.meta.env.PROD ? DEFAULT_PROD_API_BASE : '');
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
   return `${base}${normalizedPath}`;
 }

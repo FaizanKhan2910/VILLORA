@@ -189,7 +189,8 @@ export async function searchBabajiProducts(
 }
 
 export function getBabajiTtsUrl(text: string, lang: BabajiLanguage): string {
-  const base = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/+$/, '') ?? '';
+  const envBase = (import.meta.env.VITE_API_BASE as string | undefined)?.trim().replace(/\/+$/, '');
+  const base = envBase || (import.meta.env.PROD ? 'https://villora.onrender.com' : '');
   const qs = new URLSearchParams({
     text: text.slice(0, 480),
     lang,
